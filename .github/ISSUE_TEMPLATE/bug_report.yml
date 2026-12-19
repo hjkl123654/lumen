@@ -1,0 +1,32 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in Lumen
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Run `...`
+        2. Search `...`
+        3. See error
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - OS: (e.g. Windows 11 / macOS 15 / Ubuntu 24.04)
+        - Node.js version: (from `node -v`)
+        - Semantic model state: (ready / missing / not-installed)
+        - Ollama model (if applicable):
+    validations:
+      required: true

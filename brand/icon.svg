@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <!-- Squircle clip -->
+    <clipPath id="squircle-clip">
+      <rect x="0" y="0" width="1024" height="1024" rx="230" ry="230"/>
+    </clipPath>
+
+    <!-- Deep cosmic background gradient -->
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0B1A"/>
+      <stop offset="52%" stop-color="#12102B"/>
+      <stop offset="100%" stop-color="#1A1037"/>
+    </linearGradient>
+
+    <!-- Ambient center aura -->
+    <radialGradient id="ambient-aura" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.28"/>
+      <stop offset="45%" stop-color="#22D3EE" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0B0B1A" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Top glass highlight -->
+    <linearGradient id="glass-highlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Inner rim highlight -->
+    <linearGradient id="rim-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <!-- Three arc gradients -->
+    <linearGradient id="arc-cyan" x1="564" y1="267" x2="750" y2="589" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+
+    <linearGradient id="arc-violet" x1="698" y1="679" x2="326" y2="679" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+
+    <linearGradient id="arc-pink" x1="274" y1="589" x2="460" y2="267" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+
+    <!-- Core glow gradient -->
+    <radialGradient id="core-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="28%" stop-color="#A5F3FC" stop-opacity="0.92"/>
+      <stop offset="60%" stop-color="#8B5CF6" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="core-orb" cx="42%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </radialGradient>
+
+    <!-- Filters -->
+    <filter id="ring-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="20" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <filter id="core-blur" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+  </defs>
+
+  <g clip-path="url(#squircle-clip)">
+    <!-- Base squircle background -->
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg-grad)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#ambient-aura)"/>
+
+    <!-- Subtle top glass sheen -->
+    <path d="M 0 0 L 1024 0 L 1024 460 Q 512 340 0 460 Z" fill="url(#glass-highlight)"/>
+
+    <!-- Subtle orbital guide ring -->
+    <circle cx="512" cy="512" r="250" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="4"/>
+
+    <!-- Prism ring arcs (R=250, center=512,512, 96 deg each, 24 deg gaps) -->
+    <g filter="url(#ring-glow)" fill="none" stroke-width="64" stroke-linecap="round">
+      <!-- Arc 1: -78 deg to +18 deg -->
+      <path d="M 563.98 267.46 A 250 250 0 0 1 749.76 589.25" stroke="url(#arc-cyan)"/>
+      <!-- Arc 2: +42 deg to +138 deg -->
+      <path d="M 697.79 679.28 A 250 250 0 0 1 326.21 679.28" stroke="url(#arc-violet)"/>
+      <!-- Arc 3: +162 deg to +258 deg -->
+      <path d="M 274.24 589.25 A 250 250 0 0 1 460.02 267.46" stroke="url(#arc-pink)"/>
+    </g>
+
+    <!-- Luminous core -->
+    <circle cx="512" cy="512" r="140" fill="url(#core-halo)" filter="url(#core-blur)"/>
+    <circle cx="512" cy="512" r="88" fill="url(#core-halo)"/>
+    <circle cx="512" cy="512" r="46" fill="url(#core-orb)"/>
+    <!-- Crisp prism star accent inside core -->
+    <path d="M 512 438 Q 516 508 586 512 Q 516 516 512 586 Q 508 516 438 512 Q 508 508 512 438 Z" fill="#FFFFFF" fill-opacity="0.92"/>
+
+    <!-- Squircle subtle inner rim -->
+    <rect x="2" y="2" width="1020" height="1020" rx="228" ry="228" fill="none" stroke="url(#rim-grad)" stroke-width="4"/>
+  </g>
+</svg>

@@ -1,0 +1,59 @@
+{
+  "name": "lumen-ai",
+  "version": "0.1.0",
+  "description": "Your local-first AI second brain — private, offline, instant.",
+  "type": "module",
+  "bin": {
+    "lumen": "bin/lumen.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "keywords": [
+    "local-first",
+    "ai",
+    "second-brain",
+    "semantic-search",
+    "offline",
+    "privacy",
+    "sqlite",
+    "fts5",
+    "rag",
+    "ollama",
+    "ocr",
+    "clipboard"
+  ],
+  "files": [
+    "bin/",
+    "src/",
+    "web/",
+    "brand/",
+    "scripts/ocr-worker.ps1",
+    "scripts/clipboard-worker.ps1",
+    "scripts/demo.js",
+    "splash/",
+    "examples/",
+    "README.md",
+    "README.zh-CN.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node bin/lumen.js start",
+    "demo": "node scripts/demo.js",
+    "check": "node scripts/check-release.js",
+    "test": "node --test test/"
+  },
+  "homepage": "https://github.com/hjkl123654/lumen#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hjkl123654/lumen.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hjkl123654/lumen/issues"
+  },
+  "license": "MIT",
+  "optionalDependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "unpdf": "^3.1.0"
+  }
+}

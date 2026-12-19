@@ -1,0 +1,238 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+import test from 'node:test';
+import { startLumenServer } from '../src/app.js';
+import { Indexer } from '../src/indexer.js';
+import { createServer } from '../src/server.js';
+import { Store } from '../src/store.js';
+import { createFakeEmbedder, createTempDir, removeTempDir, REPO_ROOT, startMockOllama } from './helpers.js';
+
+function rawHttpRequest({ port, method = 'GET', reqPath = '/', headers = {}, body = null }) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port, method, path: reqPath, headers },
+      (res) => {
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString('utf8') });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (body !== null) req.write(body);
+    req.end();
+  });
+}
+
+test('HTTP server security, status, search, and quick note creation', async () => {
+  const dir = createTempDir('server');
+  const notesDir = path.join(dir, 'notes');
+  await fs.mkdir(notesDir, { recursive: true });
+  await fs.writeFile(path.join(notesDir, 'hello.md'), '# Hello Lumen\n\nCoffee brewing recipe at 92C.', 'utf8');
+
+  const store = new Store(path.join(dir, 'lumen.db'));
+  const embedderRef = { current: createFakeEmbedder() };
+  const config = { folders: [], port: 0, model: 'fake', hfEndpoint: null };
+  const indexer = new Indexer({
+    store,
+    getEmbedder: () => embedderRef.current,
+    getFolders: () => [notesDir, ...config.folders],
+  });
+  await indexer.indexAll();
+
+  const server = createServer({
+    store,
+    indexer,
+    embedderRef,
+    config,
+    saveConfig: () => {},
+    notesDir,
+    webDir: path.join(REPO_ROOT, 'web'),
+    brandDir: path.join(REPO_ROOT, 'brand'),
+    reloadEmbedder: async () => embedderRef.current,
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const statusRes = await fetch(`${baseUrl}/api/status`);
+    assert.equal(statusRes.status, 200);
+    const statusJson = await statusRes.json();
+    assert.equal(statusJson.stats.docs, 1);
+
+    const searchRes = await fetch(`${baseUrl}/api/search?q=coffee`);
+    assert.equal(searchRes.status, 200);
+    const searchJson = await searchRes.json();
+    assert.ok(searchJson.results.length >= 1);
+    assert.equal(searchJson.results[0].title, 'Hello Lumen');
+    assert.equal(searchJson.results[0].source, 'note');
+
+    // Non-image docId on /api/thumb returns 404
+    const thumbNonImg = await fetch(`${baseUrl}/api/thumb?docId=${searchJson.results[0].docId}`);
+    assert.equal(thumbNonImg.status, 404);
+
+    // Host header validation (DNS rebinding guard)
+    const evilHost = await rawHttpRequest({ port, headers: { Host: 'evil.com' } });
+    assert.equal(evilHost.status, 403);
+
+    // Path traversal blocked
+    const traversal = await rawHttpRequest({ port, reqPath: '/../package.json', headers: { Host: `127.0.0.1:${port}` } });
+    assert.equal(traversal.status, 404);
+
+    // Non-JSON POST rejected
+    const badCt = await rawHttpRequest({
+      port,
+      method: 'POST',
+      reqPath: '/api/notes',
+      headers: { Host: `127.0.0.1:${port}`, 'Content-Type': 'text/plain' },
+      body: 'hello',
+    });
+    assert.equal(badCt.status, 415);
+
+    // Create quick note and search for it
+    const noteRes = await fetch(`${baseUrl}/api/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Remember obsidian vault sync check' }),
+    });
+    assert.equal(noteRes.status, 201);
+
+    const noteSearch = await fetch(`${baseUrl}/api/search?q=obsidian`).then((r) => r.json());
+    assert.ok(noteSearch.results.some((r) => r.snippet.includes('obsidian')));
+
+    // Source filtering
+    const noteOnly = await fetch(`${baseUrl}/api/search?q=coffee&source=note`).then((r) => r.json());
+    assert.ok(noteOnly.results.length >= 1);
+    assert.ok(noteOnly.results.every((r) => r.source === 'note'));
+    const shotOnly = await fetch(`${baseUrl}/api/search?q=coffee&source=screenshot`).then((r) => r.json());
+    assert.equal(shotOnly.results.length, 0);
+
+    // In-app document preview API
+    const docId = searchJson.results[0].docId;
+    const docRes = await fetch(`${baseUrl}/api/doc?docId=${docId}`);
+    assert.equal(docRes.status, 200);
+    const docJson = await docRes.json();
+    assert.equal(docJson.docId, docId);
+    assert.equal(docJson.source, 'note');
+    assert.ok(docJson.text.includes('Coffee brewing recipe at 92C'));
+
+    const missingDoc = await fetch(`${baseUrl}/api/doc?docId=999999`);
+    assert.equal(missingDoc.status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    store.close();
+    removeTempDir(dir);
+  }
+});
+
+test('startLumenServer boots cleanly, exposes plugins in /api/status, and shuts down', async () => {
+  const home = createTempDir('app-boot');
+  const app = await startLumenServer({
+    port: 0,
+    customHome: home,
+    openBrowser: false,
+    autoIndex: false,
+    watch: false,
+  });
+  try {
+    const status = await fetch(`${app.url}/api/status`).then((r) => r.json());
+    assert.equal(status.plugins.count, 0);
+    assert.deepEqual(status.plugins.names, []);
+  } finally {
+    await app.close();
+    removeTempDir(home);
+  }
+});
+
+test('HTTP server LLM status, SSRF guard, JSON ask, and SSE streaming ask', async () => {
+  const dir = createTempDir('server-llm');
+  const notesDir = path.join(dir, 'notes');
+  await fs.mkdir(notesDir, { recursive: true });
+  await fs.writeFile(path.join(notesDir, 'coffee.md'), '# Coffee Notes\n\nPour-over water temperature is 92C.', 'utf8');
+
+  const mock = await startMockOllama();
+  const store = new Store(path.join(dir, 'lumen.db'));
+  const embedderRef = { current: createFakeEmbedder() };
+  const config = {
+    folders: [],
+    port: 0,
+    model: 'fake',
+    hfEndpoint: null,
+    llm: { baseUrl: mock.baseUrl, model: null, maxSources: 4 },
+  };
+  const indexer = new Indexer({
+    store,
+    getEmbedder: () => embedderRef.current,
+    getFolders: () => [notesDir],
+  });
+  await indexer.indexAll();
+
+  const server = createServer({
+    store,
+    indexer,
+    embedderRef,
+    config,
+    saveConfig: () => {},
+    notesDir,
+    webDir: path.join(REPO_ROOT, 'web'),
+    brandDir: path.join(REPO_ROOT, 'brand'),
+    reloadEmbedder: async () => embedderRef.current,
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const llmStatus = await fetch(`${baseUrl}/api/llm/status`).then((r) => r.json());
+    assert.equal(llmStatus.state, 'ready');
+    assert.equal(llmStatus.activeModel, 'qwen2.5:3b');
+
+    // Remote non-loopback Ollama URL rejected by default
+    const badUrlRes = await fetch(`${baseUrl}/api/llm/config`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ baseUrl: 'http://evil.example:11434' }),
+    });
+    assert.equal(badUrlRes.status, 400);
+
+    // Non-streaming JSON ask
+    const jsonAskRes = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'coffee temperature', stream: false }),
+    });
+    assert.equal(jsonAskRes.status, 200);
+    const jsonAsk = await jsonAskRes.json();
+    assert.equal(jsonAsk.model, 'qwen2.5:3b');
+    assert.ok(jsonAsk.answer.includes('92°C'));
+    assert.ok(jsonAsk.sources.length >= 1);
+    assert.deepEqual(jsonAsk.cited, [1]);
+
+    // Streaming SSE ask
+    const sseRes = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'coffee', stream: true }),
+    });
+    assert.equal(sseRes.status, 200);
+    assert.ok(String(sseRes.headers.get('content-type')).includes('text/event-stream'));
+    const sseText = await sseRes.text();
+    assert.ok(sseText.includes('event: sources'));
+    assert.ok(sseText.includes('event: token'));
+    assert.ok(sseText.includes('event: done'));
+  } finally {
+    await new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(resolve);
+    });
+    await mock.close();
+    store.close();
+    removeTempDir(dir);
+  }
+});

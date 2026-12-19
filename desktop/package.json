@@ -1,0 +1,46 @@
+{
+  "name": "lumen-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Optional Electron desktop wrapper for Lumen (system tray + global hotkey)",
+  "type": "module",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "dev.lumen.desktop",
+    "productName": "Lumen",
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../",
+        "to": "lumen",
+        "filter": [
+          "src/**/*",
+          "web/**/*",
+          "brand/**/*",
+          "scripts/**/*",
+          "package.json"
+        ]
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
+  }
+}

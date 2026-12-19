@@ -1,0 +1,711 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
+import http from 'node:http';
+import path from 'node:path';
+import { isImage } from './capture/ocr.js';
+import {
+  DEFAULT_LLM_MAX_SOURCES,
+  DEFAULT_OLLAMA_URL,
+  defaultConfig,
+  isLoopbackUrl,
+  normalizePath,
+  pathKey,
+  samePath,
+} from './config.js';
+import { checkOllama } from './llm/ollama.js';
+import { askMemory, askMemoryStream } from './llm/qa.js';
+import { hybridSearch } from './search.js';
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.bmp': 'image/bmp',
+  '.gif': 'image/gif',
+  '.tif': 'image/tiff',
+  '.tiff': 'image/tiff',
+};
+
+function sendJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+function sendError(res, status, message) {
+  sendJson(res, status, { error: message });
+}
+
+function readJsonBody(req, maxBytes = 256 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        reject(Object.assign(new Error('Request body too large'), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      try {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve(text ? JSON.parse(text) : {});
+      } catch {
+        reject(Object.assign(new Error('Invalid JSON body'), { status: 400 }));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function isAllowedHost(hostHeader, serverPort) {
+  if (!hostHeader) return false;
+  const host = hostHeader.trim().toLowerCase();
+  if (serverPort) {
+    return (
+      host === `127.0.0.1:${serverPort}` ||
+      host === `localhost:${serverPort}` ||
+      host === '127.0.0.1' ||
+      host === 'localhost'
+    );
+  }
+  return host.startsWith('127.0.0.1:') || host.startsWith('localhost:') || host === '127.0.0.1' || host === 'localhost';
+}
+
+function isAllowedOrigin(originHeader, serverPort) {
+  if (!originHeader) return true;
+  try {
+    const u = new URL(originHeader);
+    const hostnameOk = u.hostname === '127.0.0.1' || u.hostname === 'localhost';
+    const portOk = !serverPort || !u.port || Number(u.port) === serverPort;
+    return hostnameOk && portOk;
+  } catch {
+    return false;
+  }
+}
+
+function isUnderDir(filePath, dir) {
+  if (!dir) return false;
+  const fileKey = pathKey(filePath);
+  const dirResolved = pathKey(dir);
+  const prefix = dirResolved.endsWith(path.sep) ? dirResolved : dirResolved + path.sep;
+  return fileKey === dirResolved || fileKey.startsWith(prefix);
+}
+
+export function openPathInOs(targetPath) {
+  let cmd;
+  let args;
+  if (process.platform === 'win32') {
+    cmd = 'explorer.exe';
+    args = [targetPath];
+  } else if (process.platform === 'darwin') {
+    cmd = 'open';
+    args = [targetPath];
+  } else {
+    cmd = 'xdg-open';
+    args = [targetPath];
+  }
+
+  const child = spawn(cmd, args, {
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.unref();
+}
+
+function formatNoteFilename(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.md`;
+}
+
+async function serveStatic(res, baseDir, relPath) {
+  const safeBase = path.resolve(baseDir);
+  const target = path.resolve(safeBase, relPath.replace(/^\/+/, ''));
+  if (target !== safeBase && !target.startsWith(safeBase + path.sep)) {
+    res.writeHead(404);
+    res.end('Not Found');
+    return;
+  }
+  try {
+    const stat = await fs.stat(target);
+    if (!stat.isFile()) {
+      res.writeHead(404);
+      res.end('Not Found');
+      return;
+    }
+    const ext = path.extname(target).toLowerCase();
+    const content = await fs.readFile(target);
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Length': content.length,
+    });
+    res.end(content);
+  } catch {
+    res.writeHead(404);
+    res.end('Not Found');
+  }
+}
+
+export function createServer({
+  store,
+  indexer,
+  embedderRef,
+  config,
+  saveConfig,
+  notesDir,
+  clipboardDir = null,
+  pluginsDataDir = null,
+  pluginState = null,
+  webDir,
+  brandDir,
+  reloadEmbedder,
+  ocrRef = null,
+  clipboardWatcher = null,
+  applyCapture = null,
+  version = '0.1.0',
+}) {
+  function resolveSource(docPath, ext) {
+    if (isImage(docPath) || isImage(`x${ext || ''}`)) return 'screenshot';
+    if (clipboardDir && isUnderDir(docPath, clipboardDir)) return 'clipboard';
+    if (pluginsDataDir && isUnderDir(docPath, pluginsDataDir)) return 'plugin';
+    if (notesDir && isUnderDir(docPath, notesDir)) return 'note';
+    return 'file';
+  }
+
+  function getLlmConfig() {
+    const fallback = defaultConfig().llm;
+    const raw = config.llm && typeof config.llm === 'object' ? config.llm : {};
+    const baseUrl = typeof raw.baseUrl === 'string' && raw.baseUrl.trim()
+      ? raw.baseUrl.trim().replace(/\/+$/, '')
+      : fallback.baseUrl;
+    const model = typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : null;
+    const maxRaw = Number(raw.maxSources);
+    const maxSources = Number.isInteger(maxRaw) && maxRaw >= 1 && maxRaw <= 10
+      ? maxRaw
+      : DEFAULT_LLM_MAX_SOURCES;
+    return { baseUrl, model, maxSources };
+  }
+
+  function getCaptureStatus() {
+    const shots = config.capture?.screenshots || { enabled: false, folders: [] };
+    const clip = config.capture?.clipboard || { enabled: false };
+    return {
+      screenshots: {
+        enabled: Boolean(shots.enabled),
+        folders: shots.folders || [],
+        ocr: ocrRef?.current?.engine || 'unsupported',
+      },
+      clipboard: {
+        enabled: Boolean(clip.enabled),
+        state: clipboardWatcher?.state || 'stopped',
+        captured: clipboardWatcher?.captured || 0,
+      },
+    };
+  }
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const addr = server.address();
+      const serverPort = typeof addr === 'object' && addr ? addr.port : null;
+
+      if (!isAllowedHost(req.headers.host, serverPort)) {
+        sendError(res, 403, 'Forbidden host');
+        return;
+      }
+
+      const url = new URL(req.url || '/', `http://${req.headers.host}`);
+      const pathname = decodeURIComponent(url.pathname);
+
+      if (req.method === 'POST' || req.method === 'DELETE') {
+        if (!isAllowedOrigin(req.headers.origin, serverPort)) {
+          sendError(res, 403, 'Forbidden origin');
+          return;
+        }
+        const ct = String(req.headers['content-type'] || '').toLowerCase();
+        if (!ct.startsWith('application/json')) {
+          sendError(res, 415, 'Content-Type must be application/json');
+          return;
+        }
+      }
+
+      // Static routes
+      if (req.method === 'GET') {
+        if (pathname === '/') {
+          await serveStatic(res, webDir, 'index.html');
+          return;
+        }
+        if (pathname === '/app.js' || pathname === '/style.css') {
+          await serveStatic(res, webDir, pathname.slice(1));
+          return;
+        }
+        if (pathname.startsWith('/brand/')) {
+          const sub = pathname.slice('/brand/'.length);
+          if (!sub || sub.includes('..') || sub.includes('\\')) {
+            res.writeHead(404);
+            res.end('Not Found');
+            return;
+          }
+          await serveStatic(res, brandDir, sub);
+          return;
+        }
+      }
+
+      // API routes
+      if (req.method === 'GET' && pathname === '/api/status') {
+        const embedder = embedderRef.current;
+        sendJson(res, 200, {
+          version,
+          stats: store.stats(),
+          folders: config.folders,
+          notesDir,
+          semantic: {
+            state: embedder?.state || 'not-installed',
+            model: config.model,
+            message: embedder?.message || '',
+          },
+          indexer: { ...indexer.status },
+          capture: getCaptureStatus(),
+          llm: getLlmConfig(),
+          plugins: {
+            count: pluginState?.plugins?.length || 0,
+            names: (pluginState?.plugins || []).map((p) => p.name),
+          },
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/llm/status') {
+        const llmCfg = getLlmConfig();
+        const status = await checkOllama({ baseUrl: llmCfg.baseUrl });
+        sendJson(res, 200, {
+          ...status,
+          configuredModel: llmCfg.model,
+          activeModel: llmCfg.model || status.defaultModel,
+          maxSources: llmCfg.maxSources,
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/llm/config') {
+        const body = await readJsonBody(req);
+        const current = getLlmConfig();
+
+        if (body.baseUrl !== undefined) {
+          const rawUrl = String(body.baseUrl || '').trim().replace(/\/+$/, '');
+          if (!rawUrl) {
+            current.baseUrl = DEFAULT_OLLAMA_URL;
+          } else {
+            let parsed;
+            try {
+              parsed = new URL(rawUrl);
+            } catch {
+              sendError(res, 400, 'Invalid Ollama baseUrl');
+              return;
+            }
+            if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+              sendError(res, 400, 'Ollama baseUrl must use http:// or https://');
+              return;
+            }
+            if (process.env.LUMEN_ALLOW_REMOTE_LLM !== '1' && !isLoopbackUrl(rawUrl)) {
+              sendError(
+                res,
+                400,
+                'Only loopback Ollama URLs (127.0.0.1 / localhost / ::1) are allowed. Set LUMEN_ALLOW_REMOTE_LLM=1 to override.'
+              );
+              return;
+            }
+            current.baseUrl = rawUrl;
+          }
+        }
+
+        if (body.model !== undefined) {
+          const rawModel = body.model === null ? '' : String(body.model).trim();
+          current.model = !rawModel || rawModel.toLowerCase() === 'auto' ? null : rawModel;
+        }
+
+        if (body.maxSources !== undefined) {
+          const n = Number(body.maxSources);
+          if (!Number.isInteger(n) || n < 1 || n > 10) {
+            sendError(res, 400, 'maxSources must be an integer between 1 and 10');
+            return;
+          }
+          current.maxSources = n;
+        }
+
+        config.llm = current;
+        saveConfig(config);
+
+        const status = await checkOllama({ baseUrl: current.baseUrl });
+        sendJson(res, 200, {
+          ...status,
+          configuredModel: current.model,
+          activeModel: current.model || status.defaultModel,
+          maxSources: current.maxSources,
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/ask') {
+        const body = await readJsonBody(req);
+        const query = String(body.query || '').trim();
+        if (!query) {
+          sendError(res, 400, 'Query cannot be empty');
+          return;
+        }
+        if (query.length > 2000) {
+          sendError(res, 400, 'Query exceeds 2000 characters');
+          return;
+        }
+
+        const mode = body.mode === undefined ? 'ask' : String(body.mode);
+        if (mode !== 'ask' && mode !== 'summarize') {
+          sendError(res, 400, 'mode must be "ask" or "summarize"');
+          return;
+        }
+
+        const llmCfg = getLlmConfig();
+        const model = body.model !== undefined && body.model !== null && String(body.model).trim()
+          ? String(body.model).trim()
+          : llmCfg.model;
+
+        let maxSources = llmCfg.maxSources;
+        if (body.maxSources !== undefined) {
+          const n = Number(body.maxSources);
+          if (!Number.isInteger(n) || n < 1 || n > 10) {
+            sendError(res, 400, 'maxSources must be an integer between 1 and 10');
+            return;
+          }
+          maxSources = n;
+        }
+
+        const stream = body.stream !== false;
+        const qaOpts = {
+          store,
+          embedder: embedderRef.current,
+          query,
+          mode,
+          model,
+          baseUrl: llmCfg.baseUrl,
+          maxSources,
+          resolveSource,
+        };
+
+        if (!stream) {
+          try {
+            const result = await askMemory(qaOpts);
+            sendJson(res, 200, result);
+          } catch (err) {
+            sendJson(res, 503, {
+              error: err?.message || String(err),
+              state: err?.state || 'error',
+            });
+          }
+          return;
+        }
+
+        const ac = new AbortController();
+        res.on('close', () => {
+          if (!res.writableEnded) ac.abort();
+        });
+
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+          Connection: 'keep-alive',
+          'X-Accel-Buffering': 'no',
+        });
+
+        const sendEvent = (type, payload) => {
+          if (!res.writableEnded) {
+            res.write(`event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`);
+          }
+        };
+
+        try {
+          for await (const ev of askMemoryStream({ ...qaOpts, signal: ac.signal })) {
+            if (ac.signal.aborted) break;
+            sendEvent(ev.type, ev);
+          }
+        } catch (err) {
+          if (err?.name !== 'AbortError' && !ac.signal.aborted) {
+            sendEvent('error', {
+              error: err?.message || String(err),
+              state: err?.state || 'error',
+            });
+          }
+        } finally {
+          if (!res.writableEnded) res.end();
+        }
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/search') {
+        const q = url.searchParams.get('q') || '';
+        const limitRaw = Number(url.searchParams.get('limit') || 20);
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 50) : 20;
+        const sourceFilter = String(url.searchParams.get('source') || '').trim().toLowerCase();
+        const validSources = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
+        const fetchLimit = sourceFilter && validSources.has(sourceFilter) ? Math.min(50, limit * 3) : limit;
+
+        const result = await hybridSearch({
+          store,
+          embedder: embedderRef.current,
+          query: q,
+          limit: fetchLimit,
+        });
+        let mapped = result.results.map((r) => ({
+          ...r,
+          source: resolveSource(r.path, r.ext),
+        }));
+        if (sourceFilter && validSources.has(sourceFilter)) {
+          mapped = mapped.filter((r) => r.source === sourceFilter).slice(0, limit);
+        }
+        result.results = mapped;
+        sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/doc') {
+        const docId = Number(url.searchParams.get('docId'));
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const doc = store.db
+          .prepare('SELECT id, path, title, ext, size, mtime FROM documents WHERE id = ?')
+          .get(docId);
+        if (!doc) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const chunks = store.db
+          .prepare('SELECT text FROM chunks WHERE doc_id = ? ORDER BY ord ASC')
+          .all(docId);
+        sendJson(res, 200, {
+          docId: doc.id,
+          title: doc.title,
+          path: doc.path,
+          ext: doc.ext,
+          size: doc.size,
+          mtime: doc.mtime,
+          source: resolveSource(doc.path, doc.ext),
+          isImage: isImage(doc.path),
+          text: chunks.map((c) => c.text).join('\n\n'),
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/thumb') {
+        const docId = Number(url.searchParams.get('docId'));
+        if (!Number.isInteger(docId) || docId <= 0) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        const doc = store.db.prepare('SELECT path, ext FROM documents WHERE id = ?').get(docId);
+        if (!doc || !isImage(doc.path)) {
+          res.writeHead(404);
+          res.end('Not Found');
+          return;
+        }
+        try {
+          const data = await fs.readFile(doc.path);
+          const ext = path.extname(doc.path).toLowerCase();
+          res.writeHead(200, {
+            'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+            'Content-Length': data.length,
+            'Cache-Control': 'private, max-age=300',
+          });
+          res.end(data);
+        } catch {
+          res.writeHead(404);
+          res.end('Not Found');
+        }
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/capture') {
+        const body = await readJsonBody(req);
+        if (body.screenshotFolder !== undefined) {
+          const raw = String(body.screenshotFolder || '').trim();
+          if (!raw) {
+            sendError(res, 400, 'screenshotFolder cannot be empty');
+            return;
+          }
+          const resolved = normalizePath(raw);
+          try {
+            const stat = await fs.stat(resolved);
+            if (!stat.isDirectory()) {
+              sendError(res, 400, 'screenshotFolder is not a directory');
+              return;
+            }
+          } catch {
+            sendError(res, 400, 'screenshotFolder does not exist');
+            return;
+          }
+        }
+
+        if (applyCapture) {
+          await applyCapture(body);
+        }
+        sendJson(res, 200, { capture: getCaptureStatus() });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/folders') {
+        const body = await readJsonBody(req);
+        const rawPath = String(body.path || '').trim();
+        if (!rawPath) {
+          sendError(res, 400, 'Folder path is required');
+          return;
+        }
+        const resolved = normalizePath(rawPath);
+        try {
+          const stat = await fs.stat(resolved);
+          if (!stat.isDirectory()) {
+            sendError(res, 400, 'Path is not a directory');
+            return;
+          }
+        } catch {
+          sendError(res, 400, 'Directory does not exist');
+          return;
+        }
+
+        if (!config.folders.some((f) => samePath(f, resolved))) {
+          config.folders.push(resolved);
+          saveConfig(config);
+          indexer.startWatching();
+          indexer.indexAll();
+        }
+        sendJson(res, 200, { folders: config.folders });
+        return;
+      }
+
+      if (req.method === 'DELETE' && pathname === '/api/folders') {
+        const body = await readJsonBody(req);
+        const rawPath = String(body.path || '').trim();
+        if (!rawPath) {
+          sendError(res, 400, 'Folder path is required');
+          return;
+        }
+        const resolved = normalizePath(rawPath);
+        config.folders = config.folders.filter((f) => !samePath(f, resolved));
+        saveConfig(config);
+        if (!samePath(resolved, notesDir) && (!clipboardDir || !samePath(resolved, clipboardDir))) {
+          store.removeUnderPrefix(resolved);
+        }
+        indexer.startWatching();
+        sendJson(res, 200, { folders: config.folders });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/reindex') {
+        await readJsonBody(req);
+        indexer.indexAll();
+        sendJson(res, 202, { started: true });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/notes') {
+        const body = await readJsonBody(req, 128 * 1024);
+        const text = String(body.text || '').trim();
+        if (!text) {
+          sendError(res, 400, 'Note text cannot be empty');
+          return;
+        }
+        if (Buffer.byteLength(text, 'utf8') > 100 * 1024) {
+          sendError(res, 400, 'Note exceeds 100KB limit');
+          return;
+        }
+
+        await fs.mkdir(notesDir, { recursive: true });
+        let filename = formatNoteFilename();
+        let filePath = path.join(notesDir, filename);
+        let counter = 1;
+        while (true) {
+          try {
+            await fs.access(filePath);
+            filename = formatNoteFilename().replace('.md', `-${counter++}.md`);
+            filePath = path.join(notesDir, filename);
+          } catch {
+            break;
+          }
+        }
+
+        const firstLine = text.split(/\r?\n/)[0].replace(/^#+\s*/, '').trim();
+        const content = text.startsWith('#') ? text + '\n' : `# ${firstLine.slice(0, 60) || 'Quick Note'}\n\n${text}\n`;
+        await fs.writeFile(filePath, content, 'utf8');
+        await indexer.indexFile(filePath);
+        await indexer.embedPending();
+
+        const doc = store.getDoc(filePath);
+        sendJson(res, 201, { path: filePath, docId: doc?.id || null });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/open') {
+        const body = await readJsonBody(req);
+        const docId = Number(body.docId);
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 400, 'Valid docId is required');
+          return;
+        }
+        const doc = store.db.prepare('SELECT path FROM documents WHERE id = ?').get(docId);
+        if (!doc) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        openPathInOs(doc.path);
+        sendJson(res, 200, { opened: true, path: doc.path });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/model/download') {
+        await readJsonBody(req);
+        if (embedderRef.current?.state === 'downloading') {
+          sendJson(res, 202, { state: 'downloading' });
+          return;
+        }
+        embedderRef.current = {
+          state: 'downloading',
+          model: config.model,
+          message: 'Downloading local embedding model…',
+        };
+        (async () => {
+          try {
+            if (reloadEmbedder) {
+              embedderRef.current = await reloadEmbedder({ allowDownload: true });
+            }
+            await indexer.embedPending();
+          } catch (err) {
+            embedderRef.current = {
+              state: 'error',
+              model: config.model,
+              message: err?.message || String(err),
+            };
+          }
+        })();
+        sendJson(res, 202, { state: 'downloading' });
+        return;
+      }
+
+      sendError(res, 404, 'Not found');
+    } catch (err) {
+      sendError(res, err?.status || 500, err?.message || 'Internal server error');
+    }
+  });
+
+  return server;
+}

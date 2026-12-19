@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest an improvement, connector plugin, or new capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What workflow or pain point would this improve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you'd like this to work (UI, CLI, plugin API, etc.).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Hybrid Search / Indexing
+        - Screenshot OCR / Clipboard
+        - Local AI Q&A (Ollama)
+        - Plugin SDK / Connectors
+        - Web UI / Desktop
+        - Documentation / Brand

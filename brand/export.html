@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumen Icon Exporter — PNG &amp; Favicon</title>
+  <style>
+    :root {
+      --bg: #0B0B1A;
+      --surface: #13132B;
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --cyan: #22D3EE;
+      --violet: #8B5CF6;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(34, 211, 238, 0.10), transparent 40%),
+        radial-gradient(circle at 80% 20%, rgba(139, 92, 246, 0.14), transparent 45%),
+        var(--bg);
+      color: var(--text);
+      font-family: Inter, 'SF Pro Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+      padding: 40px 24px 64px;
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 32px;
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h1 {
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 6px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+
+    button:hover {
+      background: rgba(139, 92, 246, 0.22);
+      border-color: rgba(139, 92, 246, 0.55);
+      transform: translateY(-1px);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, #22D3EE, #8B5CF6);
+      border: none;
+      color: #070712;
+      font-weight: 600;
+    }
+
+    button.primary:hover {
+      filter: brightness(1.08);
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .preview-box {
+      width: 150px;
+      height: 150px;
+      border-radius: 14px;
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.04) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.04) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.04) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.04) 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .preview-box img {
+      max-width: 128px;
+      max-height: 128px;
+      image-rendering: auto;
+    }
+
+    .meta {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .label {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .dim {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card button {
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Lumen App Icon Exporter</h1>
+        <p class="subtitle">Pure client-side SVG → PNG rasterizer. Works offline via <code>file://</code> with zero external dependencies.</p>
+      </div>
+      <div class="actions">
+        <button class="primary" id="downloadAllBtn">Download All PNGs</button>
+        <button id="downloadFaviconBtn">Download favicon.png (32×32)</button>
+      </div>
+    </header>
+
+    <section class="grid" id="grid"></section>
+  </div>
+
+  <script>
+    const ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="squircle-clip">
+      <rect x="0" y="0" width="1024" height="1024" rx="230" ry="230"/>
+    </clipPath>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0B1A"/>
+      <stop offset="52%" stop-color="#12102B"/>
+      <stop offset="100%" stop-color="#1A1037"/>
+    </linearGradient>
+    <radialGradient id="ambient-aura" cx="50%" cy="50%" r="52%">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.28"/>
+      <stop offset="45%" stop-color="#22D3EE" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#0B0B1A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass-highlight" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.14"/>
+      <stop offset="35%" stop-color="#FFFFFF" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18"/>
+      <stop offset="50%" stop-color="#8B5CF6" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.10"/>
+    </linearGradient>
+    <linearGradient id="arc-cyan" x1="564" y1="267" x2="750" y2="589" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+    <linearGradient id="arc-violet" x1="698" y1="679" x2="326" y2="679" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+    <linearGradient id="arc-pink" x1="274" y1="589" x2="460" y2="267" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="core-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="28%" stop-color="#A5F3FC" stop-opacity="0.92"/>
+      <stop offset="60%" stop-color="#8B5CF6" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="core-orb" cx="42%" cy="38%" r="60%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="45%" stop-color="#E0F2FE"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </radialGradient>
+    <filter id="ring-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="20" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="core-blur" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+  </defs>
+  <g clip-path="url(#squircle-clip)">
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#bg-grad)"/>
+    <rect x="0" y="0" width="1024" height="1024" fill="url(#ambient-aura)"/>
+    <path d="M 0 0 L 1024 0 L 1024 460 Q 512 340 0 460 Z" fill="url(#glass-highlight)"/>
+    <circle cx="512" cy="512" r="250" fill="none" stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="4"/>
+    <g filter="url(#ring-glow)" fill="none" stroke-width="64" stroke-linecap="round">
+      <path d="M 563.98 267.46 A 250 250 0 0 1 749.76 589.25" stroke="url(#arc-cyan)"/>
+      <path d="M 697.79 679.28 A 250 250 0 0 1 326.21 679.28" stroke="url(#arc-violet)"/>
+      <path d="M 274.24 589.25 A 250 250 0 0 1 460.02 267.46" stroke="url(#arc-pink)"/>
+    </g>
+    <circle cx="512" cy="512" r="140" fill="url(#core-halo)" filter="url(#core-blur)"/>
+    <circle cx="512" cy="512" r="88" fill="url(#core-halo)"/>
+    <circle cx="512" cy="512" r="46" fill="url(#core-orb)"/>
+    <path d="M 512 438 Q 516 508 586 512 Q 516 516 512 586 Q 508 516 438 512 Q 508 508 512 438 Z" fill="#FFFFFF" fill-opacity="0.92"/>
+    <rect x="2" y="2" width="1020" height="1020" rx="228" ry="228" fill="none" stroke="url(#rim-grad)" stroke-width="4"/>
+  </g>
+</svg>`;
+
+    const EXPORTS = [
+      { size: 16, name: 'lumen-icon-16.png', tag: 'Favicon / Tray' },
+      { size: 32, name: 'lumen-icon-32.png', tag: 'Favicon 2x' },
+      { size: 48, name: 'lumen-icon-48.png', tag: 'Taskbar' },
+      { size: 64, name: 'lumen-icon-64.png', tag: 'Desktop Small' },
+      { size: 128, name: 'lumen-icon-128.png', tag: 'macOS Dock' },
+      { size: 256, name: 'lumen-icon-256.png', tag: 'Windows Tile' },
+      { size: 512, name: 'lumen-icon-512.png', tag: 'Store Preview' },
+      { size: 1024, name: 'lumen-icon-1024.png', tag: 'Master App Icon' }
+    ];
+
+    const grid = document.getElementById('grid');
+    const rendered = new Map();
+
+    function loadSvgImage() {
+      return new Promise((resolve, reject) => {
+        const blob = new Blob([ICON_SVG], { type: 'image/svg+xml;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    function renderToDataUrl(img, size) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, size, size);
+      return canvas.toDataURL('image/png');
+    }
+
+    function triggerDownload(dataUrl, filename) {
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    }
+
+    async function init() {
+      const img = await loadSvgImage();
+
+      for (const item of EXPORTS) {
+        const dataUrl = renderToDataUrl(img, item.size);
+        rendered.set(item.size, dataUrl);
+
+        const card = document.createElement('article');
+        card.className = 'card';
+
+        const box = document.createElement('div');
+        box.className = 'preview-box';
+        const previewImg = document.createElement('img');
+        previewImg.src = dataUrl;
+        previewImg.width = Math.min(item.size, 128);
+        previewImg.height = Math.min(item.size, 128);
+        previewImg.alt = `Lumen ${item.size}x${item.size}`;
+        if (item.size <= 32) {
+          previewImg.style.imageRendering = 'pixelated';
+        }
+        box.appendChild(previewImg);
+
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        meta.innerHTML = `<span class="label">${item.size}×${item.size}</span><span class="dim">${item.tag}</span>`;
+
+        const btn = document.createElement('button');
+        btn.textContent = `Download ${item.size}px`;
+        btn.addEventListener('click', () => triggerDownload(dataUrl, item.name));
+
+        card.append(box, meta, btn);
+        grid.appendChild(card);
+      }
+
+      document.getElementById('downloadFaviconBtn').addEventListener('click', () => {
+        triggerDownload(rendered.get(32), 'favicon-32x32.png');
+      });
+
+      document.getElementById('downloadAllBtn').addEventListener('click', () => {
+        EXPORTS.forEach((item, idx) => {
+          setTimeout(() => triggerDownload(rendered.get(item.size), item.name), idx * 180);
+        });
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>

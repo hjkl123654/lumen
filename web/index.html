@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumen — Local-First AI Second Brain</title>
+  <link rel="icon" type="image/svg+xml" href="/brand/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <!-- Startup Splash Overlay (skipped via ?nosplash or once per session) -->
+  <section class="splash" id="splash" aria-label="Lumen startup animation">
+    <canvas id="particle-canvas"></canvas>
+    <div class="splash-stage">
+      <div class="logo-wrap">
+        <svg class="logo-svg" viewBox="0 0 200 200">
+          <defs>
+            <linearGradient id="s-arc-cyan" x1="115" y1="30" x2="168" y2="122" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#22D3EE"/>
+              <stop offset="100%" stop-color="#6366F1"/>
+            </linearGradient>
+            <linearGradient id="s-arc-violet" x1="153" y1="148" x2="47" y2="148" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#8B5CF6"/>
+              <stop offset="100%" stop-color="#EC4899"/>
+            </linearGradient>
+            <linearGradient id="s-arc-pink" x1="32" y1="122" x2="85" y2="30" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#F472B6"/>
+              <stop offset="100%" stop-color="#22D3EE"/>
+            </linearGradient>
+            <linearGradient id="s-shock-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#22D3EE"/>
+              <stop offset="50%" stop-color="#8B5CF6"/>
+              <stop offset="100%" stop-color="#F472B6"/>
+            </linearGradient>
+            <radialGradient id="s-core-halo" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+              <stop offset="30%" stop-color="#A5F3FC" stop-opacity="0.95"/>
+              <stop offset="65%" stop-color="#8B5CF6" stop-opacity="0.5"/>
+              <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="s-core-orb" cx="42%" cy="38%" r="60%">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="45%" stop-color="#E0F2FE"/>
+              <stop offset="100%" stop-color="#22D3EE"/>
+            </radialGradient>
+          </defs>
+          <circle class="shockwave" cx="100" cy="100" r="62"/>
+          <path class="arc arc-1" d="M 114.97 29.57 A 72 72 0 0 1 168.48 122.25" stroke="url(#s-arc-cyan)"/>
+          <path class="arc arc-2" d="M 153.50 148.18 A 72 72 0 0 1 46.50 148.18" stroke="url(#s-arc-violet)"/>
+          <path class="arc arc-3" d="M 31.52 122.25 A 72 72 0 0 1 85.03 29.57" stroke="url(#s-arc-pink)"/>
+          <g class="core-group">
+            <circle cx="100" cy="100" r="42" fill="url(#s-core-halo)"/>
+            <circle cx="100" cy="100" r="15" fill="url(#s-core-orb)"/>
+            <path d="M 100 76 Q 101.5 98.5 124 100 Q 101.5 101.5 100 124 Q 98.5 101.5 76 100 Q 98.5 98.5 100 76 Z" fill="#FFFFFF" fill-opacity="0.95"/>
+          </g>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <div class="wordmark" aria-label="Lumen">
+          <span class="char">L</span>
+          <span class="char">u</span>
+          <span class="char">m</span>
+          <span class="char">e</span>
+          <span class="char">n</span>
+        </div>
+        <div class="tagline">Your local-first AI memory. Private. Offline. Instant.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Workspace -->
+  <div class="app-layout" id="appLayout">
+    <aside class="sidebar">
+      <div class="brand-header">
+        <img src="/brand/wordmark.svg" alt="Lumen" class="sidebar-wordmark">
+      </div>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <h2>Indexed Folders</h2>
+          <button type="button" class="btn-ghost" id="reindexBtn" title="Re-scan all folders">Reindex</button>
+        </div>
+        <ul class="folder-list" id="folderList"></ul>
+        <form class="add-folder-form" id="addFolderForm">
+          <input type="text" id="folderInput" placeholder="C:\path\to\notes" autocomplete="off">
+          <button type="submit" class="btn-secondary">Add</button>
+        </form>
+        <p class="form-hint" id="folderError" role="alert"></p>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <h2>Auto Capture</h2>
+        </div>
+        <div class="capture-list">
+          <label class="capture-row">
+            <div class="capture-info">
+              <span class="capture-title">Screenshot OCR</span>
+              <span class="capture-sub" id="screenshotsSub">off</span>
+            </div>
+            <input type="checkbox" class="toggle-input" id="toggleScreenshots">
+            <span class="toggle-pill"></span>
+          </label>
+          <label class="capture-row">
+            <div class="capture-info">
+              <span class="capture-title">Clipboard Memory</span>
+              <span class="capture-sub" id="clipboardSub">off</span>
+            </div>
+            <input type="checkbox" class="toggle-input" id="toggleClipboard">
+            <span class="toggle-pill"></span>
+          </label>
+        </div>
+        <p class="capture-note hidden" id="clipboardNotice">Passwords &amp; API keys are filtered automatically; data never leaves this device.</p>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <h2>Local AI (Ollama)</h2>
+          <div class="head-actions">
+            <span class="semantic-badge offline" id="llmBadge">checking</span>
+            <button type="button" class="btn-ghost" id="refreshLlmBtn" title="Refresh Ollama status">↻</button>
+          </div>
+        </div>
+        <select class="llm-select" id="llmModelSelect" aria-label="Ollama model">
+          <option value="auto">Auto (first chat model)</option>
+        </select>
+        <p class="llm-hint" id="llmHint"></p>
+      </section>
+
+      <section class="sidebar-section">
+        <div class="section-head">
+          <h2>Quick Note</h2>
+        </div>
+        <form class="note-form" id="noteForm">
+          <textarea id="noteInput" rows="4" placeholder="Capture a thought, snippet, or reminder locally..."></textarea>
+          <div class="note-actions">
+            <span class="note-status" id="noteStatus"></span>
+            <button type="submit" class="btn-primary">Save</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="sidebar-section status-card">
+        <div class="section-head">
+          <h2>Memory Status</h2>
+          <span class="semantic-badge" id="semanticBadge">checking</span>
+        </div>
+        <div class="stats-row">
+          <div><strong id="docsCount">0</strong><span>Docs</span></div>
+          <div><strong id="chunksCount">0</strong><span>Chunks</span></div>
+          <div><strong id="embeddedCount">0</strong><span>Vectors</span></div>
+        </div>
+        <p class="semantic-msg" id="semanticMsg"></p>
+        <button type="button" class="btn-accent hidden" id="downloadModelBtn">Download model (~120MB)</button>
+        <div class="progress-wrap hidden" id="progressWrap">
+          <div class="progress-label" id="progressLabel">Indexing...</div>
+          <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        </div>
+      </section>
+    </aside>
+
+    <main class="main-panel">
+      <div class="search-header">
+        <div class="search-box">
+          <svg class="search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="searchInput" placeholder="Ask your memory anything..." autocomplete="off" autofocus>
+          <button type="button" class="btn-ai" id="askAiBtn" title="Ask local Ollama using retrieved notes (Ctrl+Enter)">✨ Ask AI</button>
+          <button type="button" class="btn-secondary btn-compact" id="summarizeBtn" title="Summarize top matching notes">Summarize</button>
+          <button type="button" class="btn-stop hidden" id="stopAiBtn" title="Stop generation">Stop</button>
+          <kbd class="kbd-hint">Ctrl+K</kbd>
+        </div>
+        <div class="search-meta">
+          <div class="source-filters" id="sourceFilters" role="tablist" aria-label="Filter by source">
+            <button type="button" class="filter-pill active" data-source="">All</button>
+            <button type="button" class="filter-pill" data-source="file">Files</button>
+            <button type="button" class="filter-pill" data-source="note">Notes</button>
+            <button type="button" class="filter-pill" data-source="screenshot">Screenshots</button>
+            <button type="button" class="filter-pill" data-source="clipboard">Clipboard</button>
+            <button type="button" class="filter-pill" data-source="plugin">Plugins</button>
+          </div>
+          <div class="meta-right">
+            <span class="mode-pill" id="modePill">Keyword</span>
+            <span class="took-ms" id="tookMs"></span>
+          </div>
+        </div>
+      </div>
+
+      <section class="results-area" id="resultsArea">
+        <article class="ai-card hidden" id="aiCard" aria-live="polite">
+          <div class="ai-card-head">
+            <div class="ai-card-title-group">
+              <span class="ai-title">✨ Local AI Answer</span>
+              <span class="badge ai-model-tag" id="aiModelTag"></span>
+              <span class="ai-status" id="aiStatus"></span>
+            </div>
+            <div class="ai-card-actions">
+              <button type="button" class="btn-ghost" id="aiCopyBtn" title="Copy answer">Copy</button>
+              <button type="button" class="btn-ghost" id="aiCloseBtn" title="Close">×</button>
+            </div>
+          </div>
+          <div class="ai-answer" id="aiAnswer"></div>
+          <p class="ai-error hidden" id="aiError" role="alert"></p>
+          <div class="ai-sources hidden" id="aiSources"></div>
+        </article>
+        <div class="empty-state" id="emptyState">
+          <img src="/brand/mark.svg" alt="" class="empty-mark">
+          <h3>Search across your local second brain</h3>
+          <p>Try natural-language questions or exact keywords. Everything runs offline on your machine.</p>
+          <div class="sample-chips" id="sampleChips">
+            <button type="button" class="chip" data-query="怎么保护个人数据不被上传">怎么保护个人数据不被上传</button>
+            <button type="button" class="chip" data-query="how to make react faster">how to make react faster</button>
+            <button type="button" class="chip" data-query="向量数据库">向量数据库</button>
+            <button type="button" class="chip" data-query="rust ownership">rust ownership</button>
+          </div>
+        </div>
+        <div class="results-list" id="resultsList"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="previewModal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <h3 id="previewTitle">Document Preview</h3>
+          <span class="badge source" id="previewSourceBadge"></span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-compact" id="previewOpenBtn">Open file</button>
+          <button type="button" class="btn-ghost" id="previewCloseBtn" title="Close (Esc)">×</button>
+        </div>
+      </div>
+      <div class="modal-path" id="previewPath"></div>
+      <div class="modal-body" id="previewBody">
+        <img class="preview-image hidden" id="previewImage" alt="Screenshot preview">
+        <pre class="preview-text" id="previewText"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

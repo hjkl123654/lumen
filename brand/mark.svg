@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="m-arc-cyan" x1="289" y1="100" x2="408" y2="305" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="100%" stop-color="#6366F1"/>
+    </linearGradient>
+
+    <linearGradient id="m-arc-violet" x1="375" y1="363" x2="137" y2="363" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#EC4899"/>
+    </linearGradient>
+
+    <linearGradient id="m-arc-pink" x1="104" y1="305" x2="223" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#22D3EE"/>
+    </linearGradient>
+
+    <radialGradient id="m-core-halo" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1"/>
+      <stop offset="35%" stop-color="#22D3EE" stop-opacity="0.85"/>
+      <stop offset="70%" stop-color="#8B5CF6" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="m-core-orb" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22D3EE"/>
+      <stop offset="50%" stop-color="#8B5CF6"/>
+      <stop offset="100%" stop-color="#F472B6"/>
+    </linearGradient>
+
+    <filter id="m-glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Prism ring arcs (R=160, center=256,256, 96 deg each, 24 deg gaps) -->
+  <g filter="url(#m-glow)" fill="none" stroke-width="44" stroke-linecap="round">
+    <!-- Arc 1: -78 deg to +18 deg -->
+    <path d="M 289.27 99.50 A 160 160 0 0 1 408.17 305.44" stroke="url(#m-arc-cyan)"/>
+    <!-- Arc 2: +42 deg to +138 deg -->
+    <path d="M 374.90 363.06 A 160 160 0 0 1 137.10 363.06" stroke="url(#m-arc-violet)"/>
+    <!-- Arc 3: +162 deg to +258 deg -->
+    <path d="M 103.83 305.44 A 160 160 0 0 1 222.73 99.50" stroke="url(#m-arc-pink)"/>
+  </g>
+
+  <!-- Luminous core (visible on both light and dark backgrounds) -->
+  <circle cx="256" cy="256" r="76" fill="url(#m-core-halo)"/>
+  <circle cx="256" cy="256" r="34" fill="url(#m-core-orb)"/>
+  <path d="M 256 212 Q 259 253 300 256 Q 259 259 256 300 Q 253 259 212 256 Q 253 253 256 212 Z" fill="#FFFFFF" fill-opacity="0.95"/>
+</svg>

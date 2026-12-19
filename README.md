@@ -1,0 +1,169 @@
+<p align="center">
+  <img src="brand/banner.svg" alt="Lumen — Your local-first AI second brain" width="100%">
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href=".github/workflows/ci.yml"><img src="https://github.com/hjkl123654/lumen/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.13-22D3EE.svg?style=flat-square" alt="Node.js >= 22.13"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8B5CF6.svg?style=flat-square" alt="License: MIT"></a>
+  <a href="#roadmap"><img src="https://img.shields.io/github/stars/hjkl123654/lumen?style=flat-square&color=F472B6" alt="GitHub Stars"></a>
+</p>
+
+<p align="center">
+  <strong>Your local-first AI second brain — index local notes, code, HTML, PDFs, screenshots, and clipboard history for instant offline hybrid search &amp; cited local AI Q&amp;A.</strong>
+</p>
+
+---
+
+## ✨ Features
+
+- **⚡ Hybrid Keyword + Semantic Search** — Combines built-in SQLite FTS5 (`trigram` tokenizer for CJK & English substring matching) with local vector embeddings (`Xenova/multilingual-e5-small` q8) fused via Reciprocal Rank Fusion (RRF).
+- **🤖 Local AI Q&A & Summarization (Ollama)** — Streaming answers and summaries grounded in your top search chunks with clickable inline `[1]`/`[2]` citations (`127.0.0.1:11434`, loopback-guarded by default).
+- **📸 Screenshot OCR** *(opt-in, off by default)* — Built-in Windows WinRT OCR (`Windows.Media.Ocr`, with CJK spacing cleanup) or `tesseract` on macOS/Linux, with live thumbnail previews.
+- **📋 Clipboard Memory** *(opt-in, off by default)* — Logs copied text into daily Markdown files while filtering passwords, private keys, JWTs, and API tokens.
+- **🔎 Source Filters & In-App Preview** — Filter by `All`, `Files`, `Notes`, `Screenshots`, `Clipboard`, or `Plugins`, and preview full extracted text or screenshots right inside the UI.
+- **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas` and browser bookmarks HTML examples).
+- **🖥️ Zero-Dependency Core + Optional Electron Shell** — Runs as a fast local CLI/Web app with zero required runtime deps, plus an isolated optional [`desktop/`](desktop/README.md) wrapper (system tray + `Ctrl/Cmd+Shift+Space`).
+- **🔒 100% Local & Private** — Loopback-only HTTP server (`127.0.0.1`), `Host`/`Origin` validation, safe DOM rendering, and zero telemetry.
+
+---
+
+## 🧠 How It Works
+
+```mermaid
+flowchart LR
+  A["Folders, Quick Notes & Plugins"] --> B["Extract & Chunk (MD / Code / HTML / PDF / OCR)"]
+  B --> C["SQLite FTS5 (Trigram)"]
+  B --> D["Local Embeddings (e5-small q8)"]
+  C --> E["RRF Hybrid Fusion"]
+  D --> E
+  E --> F["Web UI (Ctrl+K, Preview, Filters) & CLI"]
+  E --> G["Local Ollama Q&A (RAG + Citations)"]
+  G --> F
+```
+
+---
+
+## 💻 Hardware Requirements
+
+| Capability | Requirement | Notes |
+| --- | --- | --- |
+| **Keyword Search** | Any CPU, < 100MB RAM | Zero external dependencies, works immediately |
+| **Semantic Hybrid Search** | Standard CPU, 4GB+ RAM | ~120MB q8 ONNX model (`Xenova/multilingual-e5-small`), no GPU required |
+| **Local AI Q&A (Ollama)** | 8GB+ RAM (16GB for 7–8B) | Optional; e.g. `qwen2.5:3b` runs on CPU or GPU via local Ollama |
+
+---
+
+## 🚀 Quick Start
+
+Requires **Node.js >= 22.13** (uses built-in `node:sqlite`).
+
+```bash
+# Try Lumen immediately with built-in bilingual demo notes
+npm run demo
+
+# Install optional local embedding & PDF dependencies
+npm install
+
+# Start Lumen (opens http://127.0.0.1:4242)
+npm start
+```
+
+### Download the Local Embedding Model (First Time, ~120MB)
+
+Without the model, Lumen runs in **Keyword** mode. To enable **Hybrid** semantic search:
+
+```bash
+node bin/lumen.js model download
+
+# In China / restricted networks, you can use a mirror:
+node bin/lumen.js model download --hf-endpoint https://hf-mirror.com
+```
+
+### CLI Examples
+
+```bash
+# Manage folders & build index
+node bin/lumen.js add examples/notes
+node bin/lumen.js index
+
+# Hybrid search (Chinese & English)
+node bin/lumen.js search "怎么保护个人数据不被上传"
+node bin/lumen.js search "react faster" --json
+
+# Opt-in auto capture (both default to OFF)
+node bin/lumen.js capture screenshots on
+node bin/lumen.js capture clipboard on
+node bin/lumen.js ocr path/to/screenshot.png
+
+# Local AI Q&A & summarization via Ollama (optional)
+ollama pull qwen2.5:3b
+node bin/lumen.js llm status
+node bin/lumen.js ask "怎么保护个人数据不被上传？"
+node bin/lumen.js ask "向量数据库" --summarize
+
+# Plugin SDK (copy examples/plugins/*.mjs to ~/.lumen/plugins/)
+node bin/lumen.js plugins
+node bin/lumen.js plugins sync
+```
+
+---
+
+## 🛡️ Privacy & Security
+
+See [`SECURITY.md`](SECURITY.md) for the full threat model.
+
+- **Loopback-only**: Server binds strictly to `127.0.0.1` with `Host` and `Origin` checks; Ollama URLs are restricted to loopback hosts unless explicitly overridden.
+- **Opt-in Auto Capture**: Screenshot OCR and Clipboard Memory are **disabled by default**.
+- **Secret Filtering**: Clipboard capture respects OS password-manager exclusion flags and drops private keys, JWTs, API tokens (`sk-…`, `ghp_…`, `AKIA…`), and password-like strings.
+
+---
+
+## 🗺️ Roadmap
+
+- [x] Brand identity, vector icon system, animated README banner & launch splash screen
+- [x] Hybrid search engine (SQLite FTS5 `trigram` + local vector embeddings + RRF)
+- [x] Recursive folder indexing & live `fs.watch` incremental updates
+- [x] Local on-device embeddings (`@huggingface/transformers` + `Xenova/multilingual-e5-small`)
+- [x] `Ctrl+K` Web UI, source filters, in-app preview modal & Quick Note capture
+- [x] Opt-in screenshot OCR (`Windows.Media.Ocr` / `tesseract`) & thumbnail previews
+- [x] Opt-in clipboard memory with automatic password & API key filtering
+- [x] Local Ollama RAG Q&A & summarization with streaming `[1]` citations
+- [x] Lightweight Plugin SDK with Obsidian `.canvas` and browser bookmarks examples
+- [x] One-command demo (`npm run demo`) & optional Electron desktop wrapper (`desktop/`)
+- [ ] v0.2: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
+
+---
+
+## 🎨 Brand & Visual Identity
+
+All brand assets in [`brand/`](brand/README.md) and [`splash/`](splash/index.html) are **100% generated with pure code** (SVG, SMIL, HTML, CSS, Canvas) — no external images or binary design files required.
+
+| App Icon (`1024×1024`) | Brand Mark (Transparent) | Wordmark |
+| :---: | :---: | :---: |
+| <img src="brand/icon.svg" width="96" alt="Lumen App Icon"> | <img src="brand/mark.svg" width="96" alt="Lumen Mark"> | <img src="brand/wordmark.svg" height="56" alt="Lumen Wordmark"> |
+
+- Open [`brand/export.html`](brand/export.html) to export crisp PNG icons (`16px`–`1024px`) and `favicon-32x32.png`.
+- Open [`splash/index.html`](splash/index.html) to preview the standalone 3.2s particle-convergence splash screen.
+
+---
+
+## 📈 Star History
+
+<a href="https://star-history.com/#hjkl123654/lumen&Date">
+  <img src="https://api.star-history.com/svg?repos=hjkl123654/lumen&type=Date&theme=dark" alt="Star History Chart" width="100%">
+</a>
+
+---
+
+## 🤝 Contributing
+
+Contributions, issues, and feature requests are welcome! Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) to get started.
+
+## 📄 License
+
+Distributed under the [MIT License](LICENSE). Copyright © 2026 Lumen Contributors.

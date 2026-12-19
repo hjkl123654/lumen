@@ -1,0 +1,112 @@
+<p align="center">
+  <img src="brand/banner.svg" alt="Lumen — 本地优先的 AI 第二大脑" width="100%">
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <a href=".github/workflows/ci.yml"><img src="https://github.com/hjkl123654/lumen/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="package.json"><img src="https://img.shields.io/badge/Node.js-%3E%3D22.13-22D3EE.svg?style=flat-square" alt="Node.js >= 22.13"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-8B5CF6.svg?style=flat-square" alt="License: MIT"></a>
+  <a href="#roadmap"><img src="https://img.shields.io/github/stars/hjkl123654/lumen?style=flat-square&color=F472B6" alt="GitHub Stars"></a>
+</p>
+
+<p align="center">
+  <strong>本地优先的 AI 第二大脑 —— 离线索引你的笔记、代码、HTML、PDF、截图与剪贴板历史，支持混合语义搜索与带引用的本地 AI 问答。</strong>
+</p>
+
+---
+
+## ✨ 核心特性
+
+- **⚡ 关键词 + 语义混合检索**：内置 SQLite FTS5（`trigram` 分词支持中文子串匹配）与本地向量模型（`Xenova/multilingual-e5-small` q8），通过 RRF 算法稳定融合排序。
+- **🤖 Ollama 本地 AI 问答与总结**：基于混合搜索召回的片段流式生成回答或要点总结，自带可点击的 `[1]`、`[2]` 行内引用（默认仅允许本地 loopback 地址）。
+- **📸 截图 OCR（可选，默认关闭）**：Windows 直接调用系统内置 `Windows.Media.Ocr`（自动清理中文多余字间空格），macOS / Linux 自动调用 `tesseract`，结果自带缩略图预览。
+- **📋 剪贴板记忆（可选，默认关闭）**：按天写入本地 Markdown 文件，尊重密码管理器排除标记，自动过滤私钥、JWT、API Token 与高复杂度密码。
+- **🔎 来源筛选与应用内预览**：支持按 `All` / `Files` / `Notes` / `Screenshots` / `Clipboard` / `Plugins` 筛选，点击 `Preview` 直接在弹窗里查看全文或截图大图。
+- **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas` 和浏览器书签 HTML 示例）。
+- **🖥️ 零必选依赖核心 + 可选 Electron 桌面壳**：核心 CLI/Web 服务零必选依赖；[`desktop/`](desktop/README.md) 提供独立可选的桌面端包装（系统托盘 + `Ctrl/Cmd+Shift+Space` 全局呼出）。
+- **🔒 100% 本地与隐私保护**：仅监听 `127.0.0.1`，严格校验 `Host`/`Origin`，前端全程安全 DOM 渲染，零遥测零上传。
+
+---
+
+## 💻 硬件需求
+
+| 能力 | 推荐配置 | 说明 |
+| --- | --- | --- |
+| **关键词检索** | 任意 CPU，< 100MB 内存 | 零外部依赖，开箱即用 |
+| **语义混合检索** | 普通 CPU，4GB+ 内存 | 使用约 120MB q8 ONNX 模型（`Xenova/multilingual-e5-small`），无需显卡 |
+| **本地 AI 问答（Ollama）** | 8GB+ 内存（7–8B 建议 16GB） | 可选；推荐 `qwen2.5:3b` 等轻量模型 |
+
+---
+
+## 🚀 快速开始
+
+需要 **Node.js >= 22.13**（使用内置 `node:sqlite`）。
+
+```bash
+# 一键启动中英文示例笔记体验
+npm run demo
+
+# 安装可选依赖（本地向量检索 & PDF 解析）
+npm install
+
+# 启动 Web UI（默认 http://127.0.0.1:4242）
+npm start
+```
+
+### 下载本地语义模型（首次约 120MB）
+
+未下载模型时 Lumen 自动以**关键词模式**运行；下载后开启**混合语义检索**：
+
+```bash
+node bin/lumen.js model download
+
+# 国内网络可使用镜像源加速：
+node bin/lumen.js model download --hf-endpoint https://hf-mirror.com
+```
+
+### 常用 CLI 命令
+
+```bash
+# 添加文件夹并构建索引
+node bin/lumen.js add examples/notes
+node bin/lumen.js index
+
+# 混合搜索（支持中英文自然语言）
+node bin/lumen.js search "怎么保护个人数据不被上传"
+node bin/lumen.js search "react faster" --json
+
+# 可选自动记忆（默认关闭）
+node bin/lumen.js capture screenshots on
+node bin/lumen.js capture clipboard on
+node bin/lumen.js ocr path/to/screenshot.png
+
+# 可选 Ollama 本地问答与总结
+ollama pull qwen2.5:3b
+node bin/lumen.js llm status
+node bin/lumen.js ask "怎么保护个人数据不被上传？"
+node bin/lumen.js ask "向量数据库" --summarize
+
+# 插件系统（可将 examples/plugins/*.mjs 复制到 ~/.lumen/plugins/）
+node bin/lumen.js plugins
+node bin/lumen.js plugins sync
+```
+
+---
+
+## 🛡️ 隐私与安全
+
+完整安全模型见 [`SECURITY.md`](SECURITY.md)。所有服务仅监听本机回环地址 `127.0.0.1`，自动记忆功能默认关闭，剪贴板敏感信息自动过滤，无任何远程遥测。
+
+---
+
+## 🤝 参与贡献
+
+欢迎提交 Issue 或 PR！请参阅 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
+
+## 📄 开源协议
+
+基于 [MIT License](LICENSE) 开源。Copyright © 2026 Lumen Contributors.

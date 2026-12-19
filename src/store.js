@@ -1,0 +1,313 @@
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+
+function escapeLike(term) {
+  return term.replace(/[\\%_]/g, '\\$&');
+}
+
+function escapeFtsTerm(term) {
+  return `"${term.replace(/"/g, '""')}"`;
+}
+
+function dirPrefixRange(dir) {
+  const resolved = path.resolve(dir);
+  const withSep = resolved.endsWith(path.sep) ? resolved : resolved + path.sep;
+  return { resolved, withSep };
+}
+
+export class Store {
+  constructor(dbPath) {
+    this.db = new DatabaseSync(dbPath);
+    this.version = 0;
+    this.vectorCache = null;
+    this.vectorCacheVersion = -1;
+    this._initSchema();
+  }
+
+  _initSchema() {
+    this.db.exec(`
+      PRAGMA journal_mode=WAL;
+      PRAGMA foreign_keys=ON;
+      CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS documents(
+        id INTEGER PRIMARY KEY,
+        path TEXT UNIQUE NOT NULL,
+        title TEXT,
+        ext TEXT,
+        size INTEGER,
+        mtime INTEGER,
+        indexed_at INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS chunks(
+        id INTEGER PRIMARY KEY,
+        doc_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        ord INTEGER,
+        text TEXT NOT NULL,
+        embedding BLOB
+      );
+      CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id);
+      CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
+        text,
+        content='chunks',
+        content_rowid='id',
+        tokenize='trigram'
+      );
+      CREATE TRIGGER IF NOT EXISTS chunks_ai AFTER INSERT ON chunks BEGIN
+        INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
+      END;
+      CREATE TRIGGER IF NOT EXISTS chunks_ad AFTER DELETE ON chunks BEGIN
+        INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
+      END;
+      CREATE TRIGGER IF NOT EXISTS chunks_au AFTER UPDATE OF text ON chunks BEGIN
+        INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
+        INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
+      END;
+    `);
+  }
+
+  _bumpVersion() {
+    this.version++;
+  }
+
+  close() {
+    this.db.close();
+  }
+
+  getDoc(filePath) {
+    const resolved = path.resolve(filePath);
+    return this.db.prepare('SELECT * FROM documents WHERE path = ?').get(resolved) || null;
+  }
+
+  upsertDocument({ path: filePath, title, ext, size, mtime }, chunkTexts) {
+    const resolved = path.resolve(filePath);
+    const now = Date.now();
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = this.db.prepare('SELECT id FROM documents WHERE path = ?').get(resolved);
+      let docId;
+      if (existing) {
+        docId = existing.id;
+        this.db.prepare(
+          'UPDATE documents SET title = ?, ext = ?, size = ?, mtime = ?, indexed_at = ? WHERE id = ?'
+        ).run(title, ext, size, mtime, now, docId);
+        this.db.prepare('DELETE FROM chunks WHERE doc_id = ?').run(docId);
+      } else {
+        const info = this.db.prepare(
+          'INSERT INTO documents(path, title, ext, size, mtime, indexed_at) VALUES (?, ?, ?, ?, ?, ?)'
+        ).run(resolved, title, ext, size, mtime, now);
+        docId = Number(info.lastInsertRowid);
+      }
+
+      const insertChunk = this.db.prepare(
+        'INSERT INTO chunks(doc_id, ord, text, embedding) VALUES (?, ?, ?, NULL)'
+      );
+      for (let i = 0; i < chunkTexts.length; i++) {
+        insertChunk.run(docId, i, chunkTexts[i]);
+      }
+      this.db.exec('COMMIT');
+      this._bumpVersion();
+      return docId;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  removeDocument(filePath) {
+    const resolved = path.resolve(filePath);
+    const res = this.db.prepare('DELETE FROM documents WHERE path = ?').run(resolved);
+    if (res.changes > 0) this._bumpVersion();
+    return res.changes;
+  }
+
+  removeUnderPrefix(dir) {
+    const { resolved, withSep } = dirPrefixRange(dir);
+    const rows = this.db.prepare('SELECT id, path FROM documents').all();
+    const isWin = process.platform === 'win32';
+    const targetExact = isWin ? resolved.toLowerCase() : resolved;
+    const targetPrefix = isWin ? withSep.toLowerCase() : withSep;
+
+    const toDelete = rows.filter((r) => {
+      const p = isWin ? r.path.toLowerCase() : r.path;
+      return p === targetExact || p.startsWith(targetPrefix);
+    });
+
+    if (toDelete.length === 0) return 0;
+    const del = this.db.prepare('DELETE FROM documents WHERE id = ?');
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const r of toDelete) del.run(r.id);
+      this.db.exec('COMMIT');
+      this._bumpVersion();
+      return toDelete.length;
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  listPathsUnder(dir) {
+    const { resolved, withSep } = dirPrefixRange(dir);
+    const rows = this.db.prepare('SELECT path FROM documents').all();
+    const isWin = process.platform === 'win32';
+    const targetExact = isWin ? resolved.toLowerCase() : resolved;
+    const targetPrefix = isWin ? withSep.toLowerCase() : withSep;
+
+    return rows
+      .map((r) => r.path)
+      .filter((p) => {
+        const key = isWin ? p.toLowerCase() : p;
+        return key === targetExact || key.startsWith(targetPrefix);
+      });
+  }
+
+  listAllPaths() {
+    return this.db.prepare('SELECT path FROM documents').all().map((r) => r.path);
+  }
+
+  stats() {
+    const docs = this.db.prepare('SELECT COUNT(*) AS c FROM documents').get().c;
+    const chunks = this.db.prepare('SELECT COUNT(*) AS c FROM chunks').get().c;
+    const embedded = this.db.prepare('SELECT COUNT(*) AS c FROM chunks WHERE embedding IS NOT NULL').get().c;
+    return { docs, chunks, embedded };
+  }
+
+  chunksMissingEmbedding(limit = 64) {
+    return this.db
+      .prepare('SELECT id, doc_id AS docId, text FROM chunks WHERE embedding IS NULL LIMIT ?')
+      .all(limit);
+  }
+
+  setEmbedding(chunkId, f32) {
+    const buf = Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength);
+    this.db.prepare('UPDATE chunks SET embedding = ? WHERE id = ?').run(buf, chunkId);
+    this._bumpVersion();
+  }
+
+  ensureModel(modelName) {
+    const row = this.db.prepare("SELECT value FROM meta WHERE key = 'embed_model'").get();
+    if (!row) {
+      this.db.prepare("INSERT INTO meta(key, value) VALUES ('embed_model', ?)").run(modelName);
+      return false;
+    }
+    if (row.value !== modelName) {
+      this.db.exec('BEGIN IMMEDIATE');
+      try {
+        this.db.prepare('UPDATE chunks SET embedding = NULL').run();
+        this.db.prepare("UPDATE meta SET value = ? WHERE key = 'embed_model'").run(modelName);
+        this.db.exec('COMMIT');
+        this._bumpVersion();
+        return true;
+      } catch (err) {
+        this.db.exec('ROLLBACK');
+        throw err;
+      }
+    }
+    return false;
+  }
+
+  keywordSearch(query, limit = 50) {
+    const terms = String(query || '').trim().split(/\s+/).filter(Boolean);
+    if (terms.length === 0) return [];
+
+    const ftsTerms = [];
+    const shortTerms = [];
+    for (const t of terms) {
+      if ([...t].length >= 3) ftsTerms.push(t);
+      else shortTerms.push(t);
+    }
+
+    const seen = new Set();
+    const results = [];
+
+    if (ftsTerms.length > 0) {
+      const ftsQuery = ftsTerms.map(escapeFtsTerm).join(' OR ');
+      const rows = this.db.prepare(`
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        FROM chunks_fts
+        JOIN chunks c ON c.id = chunks_fts.rowid
+        JOIN documents d ON d.id = c.doc_id
+        WHERE chunks_fts MATCH ?
+        ORDER BY bm25(chunks_fts)
+        LIMIT ?
+      `).all(ftsQuery, limit);
+
+      for (const r of rows) {
+        if (!seen.has(r.chunkId)) {
+          seen.add(r.chunkId);
+          results.push(r);
+        }
+      }
+    }
+
+    if (shortTerms.length > 0 && results.length < limit) {
+      const clauses = shortTerms.map(() => "c.text LIKE ? ESCAPE '\\'").join(' OR ');
+      const params = shortTerms.map((t) => `%${escapeLike(t)}%`);
+      const rows = this.db.prepare(`
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        FROM chunks c
+        JOIN documents d ON d.id = c.doc_id
+        WHERE ${clauses}
+        LIMIT ?
+      `).all(...params, limit);
+
+      for (const r of rows) {
+        if (!seen.has(r.chunkId)) {
+          seen.add(r.chunkId);
+          results.push(r);
+          if (results.length >= limit) break;
+        }
+      }
+    }
+
+    return results.slice(0, limit);
+  }
+
+  getChunksByIds(chunkIds) {
+    if (!chunkIds || chunkIds.length === 0) return [];
+    const placeholders = chunkIds.map(() => '?').join(',');
+    return this.db.prepare(`
+      SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+      FROM chunks c
+      JOIN documents d ON d.id = c.doc_id
+      WHERE c.id IN (${placeholders})
+    `).all(...chunkIds);
+  }
+
+  getVectorCache() {
+    if (this.vectorCache && this.vectorCacheVersion === this.version) {
+      return this.vectorCache;
+    }
+
+    const rows = this.db
+      .prepare('SELECT id, doc_id AS docId, embedding FROM chunks WHERE embedding IS NOT NULL')
+      .all();
+
+    if (rows.length === 0) {
+      this.vectorCache = { ids: new Int32Array(0), docIds: new Int32Array(0), matrix: new Float32Array(0), dim: 0 };
+      this.vectorCacheVersion = this.version;
+      return this.vectorCache;
+    }
+
+    const firstBytes = rows[0].embedding;
+    const dim = Math.floor(firstBytes.byteLength / 4);
+    const valid = rows.filter((r) => r.embedding && r.embedding.byteLength === dim * 4);
+    const ids = new Int32Array(valid.length);
+    const docIds = new Int32Array(valid.length);
+    const matrix = new Float32Array(valid.length * dim);
+
+    for (let i = 0; i < valid.length; i++) {
+      ids[i] = valid[i].id;
+      docIds[i] = valid[i].docId;
+      const raw = valid[i].embedding;
+      const copy = new Uint8Array(dim * 4);
+      copy.set(raw);
+      const vec = new Float32Array(copy.buffer);
+      matrix.set(vec, i * dim);
+    }
+
+    this.vectorCache = { ids, docIds, matrix, dim };
+    this.vectorCacheVersion = this.version;
+    return this.vectorCache;
+  }
+}

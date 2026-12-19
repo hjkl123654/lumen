@@ -1,0 +1,11 @@
+node_modules/
+desktop/node_modules/
+desktop/dist/
+.test-tmp/
+.demo-home/
+*.db
+*.db-wal
+*.db-shm
+*.tgz
+.DS_Store
+Thumbs.db
