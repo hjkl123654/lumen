@@ -66,7 +66,7 @@ export async function startLumenServer({
     }),
   };
 
-  const ocr = await createOcr();
+  let ocr = await createOcr({ lang: config.capture.screenshots.ocrLang });
   const ocrRef = { current: ocr };
   const pluginState = await loadPlugins(pluginsDir);
 
@@ -105,6 +105,17 @@ export async function startLumenServer({
       config.capture.screenshots.enabled = changes.screenshots;
       if (changes.screenshots && config.capture.screenshots.folders.length === 0) {
         config.capture.screenshots.folders = detectScreenshotFolders();
+      }
+    }
+
+    if (typeof changes.ocrLang === 'string' && changes.ocrLang.trim()) {
+      const nextLang = changes.ocrLang.trim();
+      if (nextLang !== config.capture.screenshots.ocrLang) {
+        config.capture.screenshots.ocrLang = nextLang;
+        await ocr.close();
+        ocr = await createOcr({ lang: nextLang });
+        ocrRef.current = ocr;
+        indexer.ocr = ocr;
       }
     }
 

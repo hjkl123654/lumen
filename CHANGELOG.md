@@ -2,6 +2,13 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.3.0] - 2026-12-20
+
+### Added
+- **10-Language UI Locale Library (`web/locales/`)**: Standalone JSON translation packs for `en`, `zh-CN`, `zh-TW`, `ja`, `ko`, `es`, `fr`, `de`, `ru`, and `ar` (Arabic RTL support), automatic browser language detection, template interpolation, localized relative timestamps, and `src/i18n.js` parity validation wired into `npm run check` and CI.
+- **Multi-Language OCR Configuration**: Configurable `ocrLang` (`auto` or any BCP-47 tag) across `config.json`, `scripts/ocr-worker.ps1`, `src/capture/ocr.js` (with BCP-47 → Tesseract mapping and Japanese hiragana/katakana spacing cleanup), Web UI selector, and CLI `--lang` flag on `lumen capture screenshots` / `lumen ocr`.
+- **Multilingual RAG Prompt**: Generalized Ollama system prompt to answer in the exact language of the user's question.
+
 ## [0.2.0] - 2026-12-20
 
 ### Added

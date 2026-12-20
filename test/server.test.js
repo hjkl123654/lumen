@@ -84,6 +84,20 @@ test('HTTP server security, status, search, and quick note creation', async () =
     const traversal = await rawHttpRequest({ port, reqPath: '/../package.json', headers: { Host: `127.0.0.1:${port}` } });
     assert.equal(traversal.status, 404);
 
+    // Locale library static serving and path traversal guard
+    const manifestRes = await fetch(`${baseUrl}/locales/manifest.json`);
+    assert.equal(manifestRes.status, 200);
+    const manifest = await manifestRes.json();
+    assert.ok(Array.isArray(manifest.locales) && manifest.locales.length >= 10);
+    const jaRes = await fetch(`${baseUrl}/locales/ja.json`);
+    assert.equal(jaRes.status, 200);
+    const localeTraversal = await rawHttpRequest({
+      port,
+      reqPath: '/locales/../package.json',
+      headers: { Host: `127.0.0.1:${port}` },
+    });
+    assert.equal(localeTraversal.status, 404);
+
     // Non-JSON POST rejected
     const badCt = await rawHttpRequest({
       port,

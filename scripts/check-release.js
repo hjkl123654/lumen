@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateLocaleDir } from '../src/i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -16,6 +17,8 @@ const REQUIRED_FILES = [
   'CODE_OF_CONDUCT.md',
   '.github/workflows/ci.yml',
   '.gitignore',
+  'web/locales/manifest.json',
+  'web/locales/en.json',
 ];
 
 const JS_DIRS = [
@@ -122,4 +125,13 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log(`Release check passed: ${REQUIRED_FILES.length} repo files, ${jsFiles.length} JS/MJS files, brand SVGs, and package.json.`);
+const localeCheck = validateLocaleDir(path.join(ROOT, 'web', 'locales'));
+if (localeCheck.errors.length > 0) {
+  console.error('Locale library check failed:');
+  for (const e of localeCheck.errors) console.error(`  ✗ ${e}`);
+  process.exit(1);
+}
+
+console.log(
+  `Release check passed: ${REQUIRED_FILES.length} repo files, ${jsFiles.length} JS/MJS files, ${localeCheck.locales.length} locales (${localeCheck.keyCount} keys each), brand SVGs, and package.json.`
+);

@@ -40,6 +40,10 @@ Drop a `.mjs` or `.js` file into `~/.lumen/plugins/`:
 
 See [`examples/plugins/`](examples/plugins) for working examples (`obsidian-canvas.mjs`, `bookmarks-html.mjs`).
 
+## Adding a Translation (i18n)
+
+Lumen stores UI strings in standalone JSON files under [`web/locales/`](web/locales/README.md). To add a language, copy `web/locales/en.json` to `<code>.json`, translate every value, register it in `web/locales/manifest.json`, and run `npm run check && npm test` to verify 100% key and placeholder parity.
+
 ## Good First Issues
 
 - Add a native macOS Vision OCR worker (`scripts/ocr-worker.swift`)

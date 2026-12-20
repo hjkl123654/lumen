@@ -107,6 +107,7 @@ export function defaultConfig() {
       screenshots: {
         enabled: false,
         folders: [],
+        ocrLang: 'auto',
       },
       clipboard: {
         enabled: false,
@@ -146,10 +147,14 @@ function normalizeCapture(rawCapture) {
   const raw = rawCapture && typeof rawCapture === 'object' ? rawCapture : {};
   const rawShots = raw.screenshots && typeof raw.screenshots === 'object' ? raw.screenshots : {};
   const rawClip = raw.clipboard && typeof raw.clipboard === 'object' ? raw.clipboard : {};
+  const ocrLang = typeof rawShots.ocrLang === 'string' && rawShots.ocrLang.trim()
+    ? rawShots.ocrLang.trim()
+    : 'auto';
   return {
     screenshots: {
       enabled: Boolean(rawShots.enabled),
       folders: dedupeFolders(rawShots.folders),
+      ocrLang,
     },
     clipboard: {
       enabled: Boolean(rawClip.enabled),

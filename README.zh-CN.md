@@ -26,7 +26,8 @@
 - **📸 截图 OCR（可选，默认关闭）**：Windows 直接调用系统内置 `Windows.Media.Ocr`（自动清理中文多余字间空格），macOS / Linux 自动调用 `tesseract`，结果自带缩略图预览。
 - **📋 剪贴板记忆（可选，默认关闭）**：按天写入本地 Markdown 文件，尊重密码管理器排除标记，自动过滤私钥、JWT、API Token 与高复杂度密码。
 - **🔎 搜索语法、最近记忆与安全 Markdown 预览**：支持行内 `source:` / `ext:` / `since:`（`24h`/`7d`/`30d`）筛选、多词 `AND` 优先排序、文件名匹配、语义长尾降噪、首页最近记忆卡片流、纯 DOM 安全 Markdown 渲染预览（渲染/原文切换 + 复制）以及内置笔记/剪贴板二次确认删除。
-- **🌐 中英双语界面（EN / 中文）**：侧栏顶部一键切换，偏好持久化在本地。
+- **🌐 10 语种界面语言库（`web/locales/`，含 RTL）**：内置 `en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`fr`、`de`、`ru`、`ar`（阿拉伯语从右向左排版）独立 JSON 语种包，自动匹配浏览器语言并在 CI 中校验 100% 键完整度。
+- **📸 多语种 OCR 配置**：支持通过 Web UI 或 CLI `--lang` 参数指定截图识别语种（Windows WinRT OCR / Tesseract 自动映射，兼容日文假名字间空格清理）。
 - **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas` 和浏览器书签 HTML 示例）。
 - **🖥️ 零必选依赖核心 + 可选 Electron 桌面壳**：核心 CLI/Web 服务零必选依赖；[`desktop/`](desktop/README.md) 提供独立可选的桌面端包装（系统托盘 + `Ctrl/Cmd+Shift+Space` 全局呼出）。
 - **🔒 100% 本地与隐私保护**：仅监听 `127.0.0.1`，严格校验 `Host`/`Origin`，前端全程安全 DOM 渲染，零遥测零上传。
@@ -94,10 +95,10 @@ node bin/lumen.js search "ext:md since:7d 咖啡"
 node bin/lumen.js search "react faster" --json
 node bin/lumen.js recent --limit 10 --source note
 
-# 可选自动记忆（默认关闭）
-node bin/lumen.js capture screenshots on
+# 可选自动记忆（默认关闭，支持 --lang 指定 OCR 语种）
+node bin/lumen.js capture screenshots on --lang ja-JP
 node bin/lumen.js capture clipboard on
-node bin/lumen.js ocr path/to/screenshot.png
+node bin/lumen.js ocr path/to/screenshot.png --lang ja-JP
 
 # 可选 Ollama 本地问答与总结
 ollama pull qwen2.5:3b

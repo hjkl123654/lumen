@@ -48,10 +48,10 @@ Usage:
   lumen plugins [sync]                   List loaded plugins or run sync plugins
   lumen status                           Show index, semantic model, and capture status
   lumen capture                          Show screenshot OCR & clipboard capture status
-  lumen capture screenshots on|off [--folder DIR]
-                                         Toggle screenshot OCR (opt-in)
+  lumen capture screenshots on|off [--folder DIR] [--lang CODE]
+                                         Toggle screenshot OCR and optional language (opt-in)
   lumen capture clipboard on|off         Toggle clipboard memory (opt-in)
-  lumen ocr <image>                      Run OCR on an image file and print text
+  lumen ocr <image> [--lang CODE]        Run OCR on an image file and print text
   lumen model download [--hf-endpoint URL]
                                          Download local embedding model (~120MB)
   lumen --help | --version               Show help or version`);
@@ -83,7 +83,8 @@ function parseFlags(args) {
       a === '--max-sources' ||
       a === '--source' ||
       a === '--ext' ||
-      a === '--since'
+      a === '--since' ||
+      a === '--lang'
     ) {
       const val = args[++i];
       if (val === undefined) {
@@ -100,7 +101,8 @@ function parseFlags(args) {
       a.startsWith('--max-sources=') ||
       a.startsWith('--source=') ||
       a.startsWith('--ext=') ||
-      a.startsWith('--since=')
+      a.startsWith('--since=') ||
+      a.startsWith('--lang=')
     ) {
       const eq = a.indexOf('=');
       flags[a.slice(2, eq)] = a.slice(eq + 1);
@@ -206,7 +208,7 @@ async function cmdIndex() {
     hfEndpoint: config.hfEndpoint,
     allowDownload: false,
   });
-  const ocr = await createOcr();
+  const ocr = await createOcr({ lang: config.capture.screenshots.ocrLang });
   const pluginState = await loadPlugins(pluginsDir);
 
   const indexer = new Indexer({
@@ -534,6 +536,10 @@ async function cmdCapture(rest, flags) {
     }
     config.capture.screenshots.enabled = toggle === 'on';
 
+    if (flags.lang) {
+      config.capture.screenshots.ocrLang = String(flags.lang).trim() || 'auto';
+    }
+
     if (flags.folder) {
       const resolved = normalizePath(flags.folder);
       if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
@@ -567,13 +573,15 @@ async function cmdCapture(rest, flags) {
   throw new Error('Usage: lumen capture [screenshots on|off [--folder DIR] | clipboard on|off]');
 }
 
-async function cmdOcr(imgArg) {
-  if (!imgArg) throw new Error('Usage: lumen ocr <image>');
+async function cmdOcr(imgArg, flags = {}) {
+  if (!imgArg) throw new Error('Usage: lumen ocr <image> [--lang CODE]');
   const resolved = normalizePath(imgArg);
   if (!fs.existsSync(resolved)) {
     throw new Error(`Image not found: ${resolved}`);
   }
-  const ocr = await createOcr();
+  const config = loadConfig();
+  const lang = flags.lang || config.capture.screenshots.ocrLang || 'auto';
+  const ocr = await createOcr({ lang });
   try {
     if (ocr.engine === 'unsupported') {
       throw new Error(`OCR unsupported: ${ocr.reason || 'no engine available'}`);
@@ -713,7 +721,7 @@ async function main() {
   } else if (cmd === 'capture') {
     await cmdCapture(rest, flags);
   } else if (cmd === 'ocr') {
-    await cmdOcr(rest[0]);
+    await cmdOcr(rest[0], flags);
   } else if (cmd === 'plugins') {
     await cmdPlugins(rest);
   } else if (cmd === 'model' && rest[0] === 'download') {

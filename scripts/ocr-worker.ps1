@@ -33,13 +33,27 @@ function Send-Msg($obj) {
 }
 
 $engine = $null
+$available = @()
 try {
-  if ($Lang -and $Lang.Trim()) {
-    $lObj = New-Object Windows.Globalization.Language $Lang.Trim()
-    $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lObj)
+  $availableObjs = @([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages)
+  $available = @($availableObjs | ForEach-Object { $_.LanguageTag })
+
+  $reqLang = if ($Lang) { $Lang.Trim() } else { '' }
+  if ($reqLang -and $reqLang -ne 'auto') {
+    $exactMatch = $availableObjs | Where-Object { $_.LanguageTag -ieq $reqLang } | Select-Object -First 1
+    if ($null -eq $exactMatch) {
+      $prefix = $reqLang.Split('-')[0]
+      $exactMatch = $availableObjs | Where-Object { $_.LanguageTag -like "$prefix*" } | Select-Object -First 1
+    }
+    if ($null -ne $exactMatch) {
+      $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($exactMatch)
+    } else {
+      $lObj = New-Object Windows.Globalization.Language $reqLang
+      $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($lObj)
+    }
   }
   if ($null -eq $engine) {
-    $zhLang = [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages |
+    $zhLang = $availableObjs |
       Where-Object { $_.LanguageTag -like 'zh-Hans*' } |
       Select-Object -First 1
     if ($null -ne $zhLang) {
@@ -54,12 +68,12 @@ try {
 }
 
 if ($null -eq $engine) {
-  Send-Msg @{ ready = $false; error = 'No Windows OCR language engine available' }
+  Send-Msg @{ ready = $false; error = 'No Windows OCR language engine available'; available = $available }
   exit 0
 }
 
 $maxDim = [Windows.Media.Ocr.OcrEngine]::MaxImageDimension
-Send-Msg @{ ready = $true; lang = $engine.RecognizerLanguage.LanguageTag }
+Send-Msg @{ ready = $true; lang = $engine.RecognizerLanguage.LanguageTag; available = $available }
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {
   if (-not $line.Trim()) { continue }

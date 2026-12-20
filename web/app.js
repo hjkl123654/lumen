@@ -55,103 +55,95 @@
   const previewCopyBtn = document.getElementById('previewCopyBtn');
   const previewDeleteBtn = document.getElementById('previewDeleteBtn');
   const previewMarkdown = document.getElementById('previewMarkdown');
-  const langToggleBtn = document.getElementById('langToggleBtn');
+  const langSelect = document.getElementById('langSelect');
+  const ocrLangSelect = document.getElementById('ocrLangSelect');
   const sinceSelect = document.getElementById('sinceSelect');
   const recentSection = document.getElementById('recentSection');
   const recentList = document.getElementById('recentList');
 
-  const I18N = {
-    en: {
-      folders: 'Indexed Folders',
-      reindex: 'Reindex',
-      add: 'Add',
-      autoCapture: 'Auto Capture',
-      screenshotOcr: 'Screenshot OCR',
-      clipboardMemory: 'Clipboard Memory',
-      clipboardNotice: 'Passwords & API keys are filtered automatically; data never leaves this device.',
-      localAi: 'Local AI (Ollama)',
-      quickNote: 'Quick Note',
-      notePlaceholder: 'Capture a thought, snippet, or reminder locally...',
-      save: 'Save',
-      memoryStatus: 'Memory Status',
-      docs: 'Docs',
-      chunks: 'Chunks',
-      vectors: 'Vectors',
-      downloadModel: 'Download model (~120MB)',
-      searchPlaceholder: 'Ask your memory anything... (source:note ext:md since:7d)',
-      askAi: '✨ Ask AI',
-      summarize: 'Summarize',
-      stop: 'Stop',
-      filterAll: 'All',
-      filterFiles: 'Files',
-      filterNotes: 'Notes',
-      filterScreenshots: 'Screenshots',
-      filterClipboard: 'Clipboard',
-      filterPlugins: 'Plugins',
-      sinceAny: 'Any time',
-      since24h: '24h',
-      since7d: '7d',
-      since30d: '30d',
-      emptyTitle: 'Search across your local second brain',
-      emptyDesc: 'Try natural-language questions, keywords, or filters like source:note ext:md since:7d.',
-      recentHeading: 'Recent Memories',
-      copy: 'Copy',
-      delete: 'Delete',
-      confirmDelete: 'Confirm?',
-      openFile: 'Open file',
-      preview: 'Preview',
-      langSwitch: '中文',
-      noResults: 'No matching documents found. Try another query or add more folders.',
-      raw: 'Raw',
-      rendered: 'Rendered',
-    },
-    zh: {
-      folders: '已索引文件夹',
-      reindex: '重建索引',
-      add: '添加',
-      autoCapture: '自动记忆',
-      screenshotOcr: '截图 OCR 识别',
-      clipboardMemory: '剪贴板记忆',
-      clipboardNotice: '已自动过滤密码与 API 密钥；所有数据仅保留在本机。',
-      localAi: '本地 AI (Ollama)',
-      quickNote: '随手记',
-      notePlaceholder: '随时记录一条想法、片段或待办（仅存本地）…',
-      save: '保存',
-      memoryStatus: '记忆状态',
-      docs: '文档',
-      chunks: '分块',
-      vectors: '向量',
-      downloadModel: '下载本地模型 (~120MB)',
-      searchPlaceholder: '向你的第二大脑提问…（支持 source:note ext:md since:7d）',
-      askAi: '✨ 问 AI',
-      summarize: '总结',
-      stop: '停止',
-      filterAll: '全部',
-      filterFiles: '文件',
-      filterNotes: '笔记',
-      filterScreenshots: '截图',
-      filterClipboard: '剪贴板',
-      filterPlugins: '插件',
-      sinceAny: '不限时间',
-      since24h: '24 小时',
-      since7d: '7 天',
-      since30d: '30 天',
-      emptyTitle: '搜索你的本地第二大脑',
-      emptyDesc: '试试自然语言提问、关键词，或行内筛选 source:note ext:md since:7d。',
-      recentHeading: '最近记忆',
-      copy: '复制',
-      delete: '删除',
-      confirmDelete: '确认删除？',
-      openFile: '打开文件',
-      preview: '预览',
-      langSwitch: 'EN',
-      noResults: '未找到匹配文档，试试换个关键词或添加更多文件夹。',
-      raw: '原文',
-      rendered: '渲染',
-    },
+  const FALLBACK_EN = {
+    folders: 'Indexed Folders',
+    reindex: 'Reindex',
+    add: 'Add',
+    builtInNotesOnly: 'Built-in notes only',
+    removeFolder: 'Remove folder',
+    autoCapture: 'Auto Capture',
+    screenshotOcr: 'Screenshot OCR',
+    clipboardMemory: 'Clipboard Memory',
+    clipboardNotice: 'Passwords & API keys are filtered automatically; data never leaves this device.',
+    ocrLangLabel: 'OCR Language',
+    ocrLangAuto: 'Auto-detect',
+    localAi: 'Local AI (Ollama)',
+    autoChatModel: 'Auto (first chat model)',
+    autoChatModelNamed: 'Auto ({model})',
+    configuredSuffix: '{model} (configured)',
+    quickNote: 'Quick Note',
+    notePlaceholder: 'Capture a thought, snippet, or reminder locally...',
+    save: 'Save',
+    saving: 'Saving...',
+    savedIndexed: 'Saved & indexed',
+    memoryStatus: 'Memory Status',
+    docs: 'Docs',
+    chunks: 'Chunks',
+    vectors: 'Vectors',
+    downloadModel: 'Download model (~120MB)',
+    downloadingModel: 'Downloading model...',
+    embeddingVectors: 'Embedding vectors ({n} left)...',
+    scanningFiles: 'Scanning files ({n} seen)...',
+    searchPlaceholder: 'Ask your memory anything... (source:note ext:md since:7d)',
+    askAi: '✨ Ask AI',
+    summarize: 'Summarize',
+    stop: 'Stop',
+    filterAll: 'All',
+    filterFiles: 'Files',
+    filterNotes: 'Notes',
+    filterScreenshots: 'Screenshots',
+    filterClipboard: 'Clipboard',
+    filterPlugins: 'Plugins',
+    sinceAny: 'Any time',
+    since24h: '24h',
+    since7d: '7d',
+    since30d: '30d',
+    modeHybrid: 'Hybrid',
+    modeKeyword: 'Keyword',
+    modeRecent: 'Recent',
+    resultsCount: '{n} results · {ms}ms',
+    aiAnswerTitle: '✨ Local AI Answer',
+    aiSearching: 'Searching…',
+    aiThinking: 'Thinking…',
+    aiDone: 'Done · {ms}ms',
+    aiStopped: 'Stopped',
+    aiUnavailable: 'Unavailable',
+    copy: 'Copy',
+    copied: 'Copied',
+    close: 'Close',
+    emptyTitle: 'Search across your local second brain',
+    emptyDesc: 'Try natural-language questions, keywords, or filters like source:note ext:md since:7d.',
+    recentHeading: 'Recent Memories',
+    noResults: 'No matching documents found. Try another query or add more folders.',
+    preview: 'Preview',
+    openFile: 'Open file',
+    delete: 'Delete',
+    confirmDelete: 'Confirm?',
+    raw: 'Raw',
+    rendered: 'Rendered',
+    loading: 'Loading…',
+    previewUnavailable: 'Preview unavailable',
+    noExtractedText: '(No extracted text content)',
+    untitled: 'Untitled',
+    on: 'on',
+    off: 'off',
+    foldersCount: '{n} folders',
+    savedCount: '{n} saved',
+    timeJustNow: 'just now',
+    timeMinsAgo: '{n}m ago',
+    timeHoursAgo: '{n}h ago',
+    timeDaysAgo: '{n}d ago',
   };
 
-  let currentLang = localStorage.getItem('lumen_lang') === 'zh' ? 'zh' : 'en';
+  let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
+  const loadedDicts = new Map([['en', FALLBACK_EN]]);
+  let currentLang = 'en';
   let currentResults = [];
   let selectedIndex = -1;
   let activeSource = '';
@@ -160,13 +152,64 @@
   let previewRenderMode = 'rendered';
   let deleteArmed = false;
   let searchTimer = null;
+  let lastStatusData = null;
+  let lastLlmData = null;
 
-  function t(key) {
-    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  function resolveClientLocale(input, codes) {
+    const fallback = codes.includes('en') ? 'en' : codes[0] || 'en';
+    if (!input) return fallback;
+    const lower = String(input).trim().replace(/_/g, '-').toLowerCase();
+    const exact = codes.find((c) => c.toLowerCase() === lower);
+    if (exact) return exact;
+    if (lower === 'zh' || lower.startsWith('zh-hans') || lower === 'zh-sg' || lower === 'zh-my') {
+      if (codes.includes('zh-CN')) return 'zh-CN';
+    }
+    if (lower.startsWith('zh-hant') || lower === 'zh-tw' || lower === 'zh-hk' || lower === 'zh-mo') {
+      if (codes.includes('zh-TW')) return 'zh-TW';
+    }
+    const primary = lower.split('-')[0];
+    return codes.find((c) => c.toLowerCase() === primary || c.toLowerCase().split('-')[0] === primary) || fallback;
+  }
+
+  function t(key, vars = {}) {
+    const active = loadedDicts.get(currentLang) || FALLBACK_EN;
+    const base = loadedDicts.get('en') || FALLBACK_EN;
+    const raw = active[key] || base[key] || key;
+    return String(raw).replace(/\{([a-zA-Z0-9_]+)\}/g, (full, k) =>
+      Object.prototype.hasOwnProperty.call(vars, k) && vars[k] !== undefined ? String(vars[k]) : full
+    );
+  }
+
+  async function fetchLocaleDict(code) {
+    if (loadedDicts.has(code) && !(code === 'en' && loadedDicts.get('en') === FALLBACK_EN)) {
+      return loadedDicts.get(code);
+    }
+    try {
+      const res = await fetch(`/locales/${encodeURIComponent(code)}.json`);
+      if (!res.ok) return FALLBACK_EN;
+      const dict = await res.json();
+      loadedDicts.set(code, dict);
+      return dict;
+    } catch {
+      return loadedDicts.get('en') || FALLBACK_EN;
+    }
+  }
+
+  function populateLangSelect() {
+    langSelect.replaceChildren();
+    for (const loc of localeManifest) {
+      const opt = document.createElement('option');
+      opt.value = loc.code;
+      opt.textContent = loc.nativeName || loc.name || loc.code;
+      langSelect.appendChild(opt);
+    }
+    langSelect.value = currentLang;
   }
 
   function applyLanguage() {
-    document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+    const meta = localeManifest.find((l) => l.code === currentLang) || { code: 'en', dir: 'ltr' };
+    document.documentElement.lang = meta.code;
+    document.documentElement.dir = meta.dir === 'rtl' ? 'rtl' : 'ltr';
     document.querySelectorAll('[data-i18n]').forEach((el) => {
       const key = el.getAttribute('data-i18n');
       if (key) el.textContent = t(key);
@@ -175,9 +218,47 @@
       const key = el.getAttribute('data-i18n-placeholder');
       if (key) el.setAttribute('placeholder', t(key));
     });
-    langToggleBtn.textContent = t('langSwitch');
+    langSelect.value = currentLang;
     updatePreviewModeButton();
     if (!deleteArmed) previewDeleteBtn.textContent = t('delete');
+    if (lastStatusData) renderStatus(lastStatusData);
+    if (lastLlmData) renderLlmStatus(lastLlmData);
+  }
+
+  async function switchLanguage(code) {
+    const codes = localeManifest.map((l) => l.code);
+    const resolved = resolveClientLocale(code, codes);
+    await fetchLocaleDict('en');
+    await fetchLocaleDict(resolved);
+    currentLang = resolved;
+    localStorage.setItem('lumen_lang', currentLang);
+    applyLanguage();
+    if (searchInput.value.trim()) runSearch();
+    else loadRecentMemories();
+  }
+
+  async function initLocales() {
+    try {
+      const res = await fetch('/locales/manifest.json');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.locales) && data.locales.length > 0) {
+          localeManifest = data.locales;
+        }
+      }
+    } catch {
+      // keep default en manifest
+    }
+    const codes = localeManifest.map((l) => l.code);
+    const saved = localStorage.getItem('lumen_lang');
+    const desired = saved || navigator.language || 'en';
+    currentLang = resolveClientLocale(desired, codes);
+    populateLangSelect();
+    await fetchLocaleDict('en');
+    if (currentLang !== 'en') {
+      await fetchLocaleDict(currentLang);
+    }
+    applyLanguage();
   }
   let pollTimer = null;
   let aiAbort = null;
@@ -282,12 +363,12 @@
     if (!ms) return '';
     const diff = Math.max(0, Date.now() - ms);
     const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
+    if (mins < 1) return t('timeJustNow');
+    if (mins < 60) return t('timeMinsAgo', { n: mins });
     const hours = Math.floor(mins / 60);
-    if (hours < 24) return `${hours}h ago`;
+    if (hours < 24) return t('timeHoursAgo', { n: hours });
     const days = Math.floor(hours / 24);
-    return `${days}d ago`;
+    return t('timeDaysAgo', { n: days });
   }
 
   function appendHighlightedSnippet(parent, text, terms) {
@@ -324,7 +405,7 @@
       li.className = 'folder-item';
       const span = document.createElement('span');
       span.className = 'folder-path';
-      span.textContent = 'Built-in notes only';
+      span.textContent = t('builtInNotesOnly');
       li.appendChild(span);
       folderList.appendChild(li);
       return;
@@ -342,7 +423,7 @@
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'folder-remove';
-      btn.title = 'Remove folder';
+      btn.title = t('removeFolder');
       btn.textContent = '×';
       btn.addEventListener('click', async () => {
         await apiJson('/api/folders', {
@@ -359,6 +440,7 @@
   }
 
   function renderStatus(data) {
+    lastStatusData = data;
     docsCount.textContent = String(data.stats?.docs ?? 0);
     chunksCount.textContent = String(data.stats?.chunks ?? 0);
     embeddedCount.textContent = String(data.stats?.embedded ?? 0);
@@ -371,10 +453,8 @@
     semanticMsg.textContent = sem.message || '';
 
     downloadModelBtn.classList.toggle('hidden', state !== 'missing' && state !== 'error');
-    if (state === 'ready') {
-      modePill.textContent = 'Hybrid';
-    } else {
-      modePill.textContent = 'Keyword';
+    if (!searchInput.value.trim()) {
+      modePill.textContent = state === 'ready' ? t('modeHybrid') : t('modeKeyword');
     }
 
     const cap = data.capture || {};
@@ -383,19 +463,40 @@
     toggleScreenshots.checked = Boolean(shots.enabled);
     toggleClipboard.checked = Boolean(clip.enabled);
     const folderCount = Array.isArray(shots.folders) ? shots.folders.length : 0;
-    screenshotsSub.textContent = `${shots.enabled ? 'on' : 'off'} · ${shots.ocr || 'unsupported'} · ${folderCount} folder${folderCount === 1 ? '' : 's'}`;
-    clipboardSub.textContent = `${clip.enabled ? (clip.state || 'running') : 'off'} · ${clip.captured || 0} saved`;
+    const shotStateTxt = shots.enabled ? t('on') : t('off');
+    screenshotsSub.textContent = `${shotStateTxt} · ${shots.ocr || 'unsupported'} · ${t('foldersCount', { n: folderCount })}`;
+    const clipStateTxt = clip.enabled ? (clip.state || t('on')) : t('off');
+    clipboardSub.textContent = `${clipStateTxt} · ${t('savedCount', { n: clip.captured || 0 })}`;
     clipboardNotice.classList.toggle('hidden', !clip.enabled);
+
+    const desiredOcrLang = shots.ocrLang || 'auto';
+    if (Array.isArray(shots.availableOcrLangs)) {
+      for (const tag of shots.availableOcrLangs) {
+        if (![...ocrLangSelect.options].some((o) => o.value === tag)) {
+          const opt = document.createElement('option');
+          opt.value = tag;
+          opt.textContent = tag;
+          ocrLangSelect.appendChild(opt);
+        }
+      }
+    }
+    if (![...ocrLangSelect.options].some((o) => o.value === desiredOcrLang)) {
+      const opt = document.createElement('option');
+      opt.value = desiredOcrLang;
+      opt.textContent = desiredOcrLang;
+      ocrLangSelect.appendChild(opt);
+    }
+    ocrLangSelect.value = desiredOcrLang;
 
     const idx = data.indexer || {};
     const busy = Boolean(idx.running || state === 'downloading');
     progressWrap.classList.toggle('hidden', !busy);
     if (state === 'downloading') {
-      progressLabel.textContent = 'Downloading model...';
+      progressLabel.textContent = t('downloadingModel');
     } else if (idx.phase === 'embedding') {
-      progressLabel.textContent = `Embedding vectors (${idx.chunksPending} left)...`;
+      progressLabel.textContent = t('embeddingVectors', { n: idx.chunksPending });
     } else if (idx.running) {
-      progressLabel.textContent = `Scanning files (${idx.filesSeen} seen)...`;
+      progressLabel.textContent = t('scanningFiles', { n: idx.filesSeen });
     }
 
     clearTimeout(pollTimer);
@@ -412,8 +513,14 @@
   function renderResults(payload) {
     currentResults = payload.results || [];
     selectedIndex = currentResults.length > 0 ? 0 : -1;
-    modePill.textContent = payload.mode === 'hybrid' ? 'Hybrid' : 'Keyword';
-    tookMs.textContent = searchInput.value.trim() ? `${currentResults.length} results · ${payload.tookMs}ms` : '';
+    modePill.textContent = payload.mode === 'hybrid'
+      ? t('modeHybrid')
+      : payload.mode === 'recent'
+        ? t('modeRecent')
+        : t('modeKeyword');
+    tookMs.textContent = searchInput.value.trim()
+      ? t('resultsCount', { n: currentResults.length, ms: payload.tookMs })
+      : '';
 
     resultsList.replaceChildren();
     if (!searchInput.value.trim()) {
@@ -776,6 +883,7 @@
 
   // ---------------- Local AI (Ollama) ----------------
   function renderLlmStatus(data) {
+    lastLlmData = data;
     const state = data.state || 'offline';
     llmBadge.className = `semantic-badge ${state}`;
     llmBadge.textContent = state;
@@ -786,8 +894,8 @@
     const autoOpt = document.createElement('option');
     autoOpt.value = 'auto';
     autoOpt.textContent = data.defaultModel
-      ? `Auto (${data.defaultModel})`
-      : 'Auto (first chat model)';
+      ? t('autoChatModelNamed', { model: data.defaultModel })
+      : t('autoChatModel');
     llmModelSelect.appendChild(autoOpt);
 
     const chatModels = (data.models || []).filter((m) => !m.isEmbedding);
@@ -801,7 +909,7 @@
     if (prevValue !== 'auto' && !chatModels.some((m) => m.name === prevValue)) {
       const customOpt = document.createElement('option');
       customOpt.value = prevValue;
-      customOpt.textContent = `${prevValue} (configured)`;
+      customOpt.textContent = t('configuredSuffix', { model: prevValue });
       llmModelSelect.appendChild(customOpt);
     }
     llmModelSelect.value = prevValue;
@@ -928,7 +1036,7 @@
     aiSources.replaceChildren();
     aiSources.classList.add('hidden');
     aiModelTag.textContent = llmModelSelect.value === 'auto' ? 'auto' : llmModelSelect.value;
-    aiStatus.textContent = 'Searching…';
+    aiStatus.textContent = t('aiSearching');
 
     const ac = new AbortController();
     aiAbort = ac;
@@ -981,7 +1089,7 @@
           if (evType === 'sources') {
             lastAiSources = payload.sources || [];
             renderAiSources(lastAiSources, []);
-            aiStatus.textContent = lastAiSources.length > 0 ? 'Thinking…' : 'Done';
+            aiStatus.textContent = lastAiSources.length > 0 ? t('aiThinking') : t('aiDone', { ms: payload.tookMs || 0 });
           } else if (evType === 'token') {
             lastAiAnswerText += payload.delta || '';
             renderAiAnswer(lastAiAnswerText, lastAiSources);
@@ -991,7 +1099,7 @@
             if (payload.model) aiModelTag.textContent = payload.model;
             renderAiAnswer(lastAiAnswerText, lastAiSources);
             renderAiSources(lastAiSources, lastAiCited);
-            aiStatus.textContent = `Done · ${payload.tookMs || 0}ms`;
+            aiStatus.textContent = t('aiDone', { ms: payload.tookMs || 0 });
           } else if (evType === 'error') {
             throw new Error(payload.error || 'Local AI error');
           }
@@ -999,9 +1107,9 @@
       }
     } catch (err) {
       if (err?.name === 'AbortError') {
-        aiStatus.textContent = 'Stopped';
+        aiStatus.textContent = t('aiStopped');
       } else {
-        aiStatus.textContent = 'Unavailable';
+        aiStatus.textContent = t('aiUnavailable');
         aiError.textContent = err?.message || String(err);
         aiError.classList.remove('hidden');
       }
@@ -1209,11 +1317,16 @@
     else loadRecentMemories();
   });
 
-  langToggleBtn.addEventListener('click', () => {
-    currentLang = currentLang === 'en' ? 'zh' : 'en';
-    localStorage.setItem('lumen_lang', currentLang);
-    applyLanguage();
-    if (searchInput.value.trim()) runSearch();
+  langSelect.addEventListener('change', () => {
+    switchLanguage(langSelect.value);
+  });
+
+  ocrLangSelect.addEventListener('change', async () => {
+    await apiJson('/api/capture', {
+      method: 'POST',
+      body: JSON.stringify({ ocrLang: ocrLangSelect.value }),
+    });
+    await refreshStatus();
   });
 
   previewCloseBtn.addEventListener('click', closePreview);
@@ -1260,9 +1373,10 @@
     }
   });
 
-  applyLanguage();
-  runSplash();
-  refreshStatus();
-  refreshLlmStatus();
-  loadRecentMemories();
+  initLocales().finally(() => {
+    runSplash();
+    refreshStatus();
+    refreshLlmStatus();
+    loadRecentMemories();
+  });
 })();

@@ -199,13 +199,17 @@ export function createServer({
   }
 
   function getCaptureStatus() {
-    const shots = config.capture?.screenshots || { enabled: false, folders: [] };
+    const shots = config.capture?.screenshots || { enabled: false, folders: [], ocrLang: 'auto' };
     const clip = config.capture?.clipboard || { enabled: false };
+    const ocrInst = ocrRef?.current;
     return {
       screenshots: {
         enabled: Boolean(shots.enabled),
         folders: shots.folders || [],
-        ocr: ocrRef?.current?.engine || 'unsupported',
+        ocr: ocrInst?.engine || 'unsupported',
+        ocrLang: shots.ocrLang || 'auto',
+        activeOcrLang: ocrInst?.activeLang || null,
+        availableOcrLangs: Array.isArray(ocrInst?.availableLanguages) ? ocrInst.availableLanguages : [],
       },
       clipboard: {
         enabled: Boolean(clip.enabled),
@@ -258,6 +262,16 @@ export function createServer({
             return;
           }
           await serveStatic(res, brandDir, sub);
+          return;
+        }
+        if (pathname.startsWith('/locales/')) {
+          const sub = pathname.slice('/locales/'.length);
+          if (!sub || sub.includes('..') || sub.includes('\\')) {
+            res.writeHead(404);
+            res.end('Not Found');
+            return;
+          }
+          await serveStatic(res, path.join(webDir, 'locales'), sub);
           return;
         }
       }
