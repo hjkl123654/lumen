@@ -46,9 +46,34 @@ $bmp.Dispose()
     execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', psPath, '-OutPath', imgPath]);
 
     const recognized = await ocr.recognize(imgPath);
+    if (ocr.engine === 'unsupported') {
+      t.skip(`OCR engine unsupported in this environment: ${ocr.reason || 'unavailable'}`);
+      return;
+    }
     assert.ok(recognized, 'expected non-empty OCR output');
     assert.ok(recognized.includes('Lumen'), `expected "Lumen" in: ${recognized}`);
-    assert.ok(recognized.includes('第二大脑'), `expected "第二大脑" in: ${recognized}`);
+
+    const hasZh = (() => {
+      try {
+        const out = execFileSync(
+          'powershell.exe',
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            '$null=[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime]; ([Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | Where-Object { $_.LanguageTag -like "zh-Hans*" } | Measure-Object).Count',
+          ],
+          { encoding: 'utf8' }
+        );
+        return Number(out.trim()) > 0;
+      } catch {
+        return false;
+      }
+    })();
+
+    if (hasZh) {
+      assert.ok(recognized.includes('第二大脑'), `expected "第二大脑" in: ${recognized}`);
+    }
   } finally {
     await ocr.close();
     removeTempDir(dir);

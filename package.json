@@ -41,7 +41,7 @@
     "start": "node bin/lumen.js start",
     "demo": "node scripts/demo.js",
     "check": "node scripts/check-release.js",
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "homepage": "https://github.com/hjkl123654/lumen#readme",
   "repository": {
