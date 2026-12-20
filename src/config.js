@@ -80,6 +80,7 @@ export function detectScreenshotFolders() {
 export function ensureHome(customHome) {
   const home = customHome ? path.resolve(customHome) : getHome();
   const notesDir = path.join(home, 'notes');
+  const clipsDir = path.join(home, 'clips');
   const modelsDir = path.join(home, 'models');
   const clipboardDir = path.join(home, 'clipboard');
   const pluginsDir = path.join(home, 'plugins');
@@ -89,12 +90,13 @@ export function ensureHome(customHome) {
 
   fs.mkdirSync(home, { recursive: true });
   fs.mkdirSync(notesDir, { recursive: true });
+  fs.mkdirSync(clipsDir, { recursive: true });
   fs.mkdirSync(modelsDir, { recursive: true });
   fs.mkdirSync(clipboardDir, { recursive: true });
   fs.mkdirSync(pluginsDir, { recursive: true });
   fs.mkdirSync(pluginsDataDir, { recursive: true });
 
-  return { home, notesDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath, configPath };
+  return { home, notesDir, clipsDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath, configPath };
 }
 
 export function defaultConfig() {

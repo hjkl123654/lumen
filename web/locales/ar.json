@@ -78,5 +78,6 @@
   "timeDaysAgo": "قبل {n} ي",
   "relatedMemories": "ذكريات ذات صلة",
   "back": "رجوع",
-  "similarityMatch": "تطابق {pct}%"
+  "similarityMatch": "تطابق {pct}%",
+  "filterClips": "قصاصات الويب"
 }

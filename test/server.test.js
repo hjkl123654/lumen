@@ -187,6 +187,90 @@ test('HTTP server security, status, search, and quick note creation', async () =
     assert.equal(delOk.status, 200);
     const goneRes = await fetch(`${baseUrl}/api/doc?docId=${createdNote.docId}`);
     assert.equal(goneRes.status, 404);
+
+    // Web Clipper extension API & strict CORS/Origin boundary
+    const extOrigin = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+    const preflightOk = await rawHttpRequest({
+      port,
+      method: 'OPTIONS',
+      reqPath: '/api/clip',
+      headers: { Host: `127.0.0.1:${port}`, Origin: extOrigin },
+    });
+    assert.equal(preflightOk.status, 204);
+
+    const preflightEvil = await rawHttpRequest({
+      port,
+      method: 'OPTIONS',
+      reqPath: '/api/clip',
+      headers: { Host: `127.0.0.1:${port}`, Origin: 'https://evil.example.com' },
+    });
+    assert.equal(preflightEvil.status, 403);
+
+    const pingExt = await fetch(`${baseUrl}/api/clip/ping`, {
+      headers: { Origin: extOrigin },
+    });
+    assert.equal(pingExt.status, 200);
+    assert.equal(pingExt.headers.get('access-control-allow-origin'), extOrigin);
+    const pingJson = await pingExt.json();
+    assert.equal(pingJson.ok, true);
+
+    const clipOk = await fetch(`${baseUrl}/api/clip`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: extOrigin,
+        'X-Lumen-Clipper': '0.5.0',
+      },
+      body: JSON.stringify({
+        title: 'Clipped Article',
+        url: 'https://example.com/clipped',
+        content: 'Web clipper article body saved locally.',
+        tags: ['clip', 'local'],
+      }),
+    });
+    assert.equal(clipOk.status, 201);
+    assert.equal(clipOk.headers.get('access-control-allow-origin'), extOrigin);
+    const clipJson = await clipOk.json();
+    assert.equal(clipJson.source, 'clip');
+    assert.ok(clipJson.docId > 0);
+
+    const clipSearch = await fetch(`${baseUrl}/api/search?q=clipper&source=clip`).then((r) => r.json());
+    assert.ok(clipSearch.results.some((r) => r.docId === clipJson.docId && r.source === 'clip'));
+
+    const clipDoc = await fetch(`${baseUrl}/api/doc?docId=${clipJson.docId}`).then((r) => r.json());
+    assert.equal(clipDoc.source, 'clip');
+    assert.equal(clipDoc.canDelete, true);
+
+    // Reject evil web origin on /api/clip
+    const clipEvil = await fetch(`${baseUrl}/api/clip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example.com' },
+      body: JSON.stringify({ title: 'Bad', url: 'https://evil.example.com', content: 'nope' }),
+    });
+    assert.equal(clipEvil.status, 403);
+
+    // Reject dangerous URL scheme
+    const clipBadUrl = await fetch(`${baseUrl}/api/clip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: JSON.stringify({ title: 'Bad URL', url: 'javascript:alert(1)', content: 'nope' }),
+    });
+    assert.equal(clipBadUrl.status, 400);
+
+    // Extension origins MUST be blocked on non-clip mutation routes
+    const extDelDenied = await fetch(`${baseUrl}/api/doc?docId=${clipJson.docId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: '{}',
+    });
+    assert.equal(extDelDenied.status, 403);
+
+    const extFolderDenied = await fetch(`${baseUrl}/api/folders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: JSON.stringify({ path: dir }),
+    });
+    assert.equal(extFolderDenied.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();

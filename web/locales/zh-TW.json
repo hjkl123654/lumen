@@ -78,5 +78,6 @@
   "timeDaysAgo": "{n} 天前",
   "relatedMemories": "相關記憶",
   "back": "返回",
-  "similarityMatch": "相關度 {pct}%"
+  "similarityMatch": "相關度 {pct}%",
+  "filterClips": "網頁剪藏"
 }

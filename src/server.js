@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { isImage } from './capture/ocr.js';
+import { saveWebClip } from './clip.js';
 import {
   DEFAULT_LLM_MAX_SOURCES,
   DEFAULT_OLLAMA_URL,
@@ -98,6 +99,24 @@ function isAllowedOrigin(originHeader, serverPort) {
   }
 }
 
+function isExtensionOrigin(originHeader) {
+  if (typeof originHeader !== 'string' || !originHeader) return false;
+  return /^(chrome-extension|moz-extension):\/\/[a-z0-9-]+$/i.test(originHeader.trim());
+}
+
+function isClipRoute(pathname) {
+  return pathname === '/api/clip' || pathname === '/api/clip/ping';
+}
+
+function setClipCorsHeaders(res, originHeader) {
+  if (isExtensionOrigin(originHeader)) {
+    res.setHeader('Access-Control-Allow-Origin', originHeader.trim());
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Lumen-Clipper');
+    res.setHeader('Vary', 'Origin');
+  }
+}
+
 function isUnderDir(filePath, dir) {
   if (!dir) return false;
   const fileKey = pathKey(filePath);
@@ -167,6 +186,7 @@ export function createServer({
   config,
   saveConfig,
   notesDir,
+  clipsDir = null,
   clipboardDir = null,
   pluginsDataDir = null,
   pluginState = null,
@@ -178,10 +198,13 @@ export function createServer({
   applyCapture = null,
   version = '0.1.0',
 }) {
+  const effectiveClipsDir = clipsDir || (notesDir ? path.join(path.dirname(notesDir), 'clips') : null);
+
   function resolveSource(docPath, ext) {
     if (isImage(docPath) || isImage(`x${ext || ''}`)) return 'screenshot';
     if (clipboardDir && isUnderDir(docPath, clipboardDir)) return 'clipboard';
     if (pluginsDataDir && isUnderDir(docPath, pluginsDataDir)) return 'plugin';
+    if (effectiveClipsDir && isUnderDir(docPath, effectiveClipsDir)) return 'clip';
     if (notesDir && isUnderDir(docPath, notesDir)) return 'note';
     return 'file';
   }
@@ -234,10 +257,28 @@ export function createServer({
       const url = new URL(req.url || '/', `http://${req.headers.host}`);
       const pathname = decodeURIComponent(url.pathname);
 
-      if (req.method === 'POST' || req.method === 'DELETE') {
-        if (!isAllowedOrigin(req.headers.origin, serverPort)) {
+      const originHeader = req.headers.origin;
+      const extOrigin = isExtensionOrigin(originHeader);
+
+      if (req.method === 'OPTIONS' && isClipRoute(pathname)) {
+        if (originHeader && !isAllowedOrigin(originHeader, serverPort) && !extOrigin) {
           sendError(res, 403, 'Forbidden origin');
           return;
+        }
+        if (extOrigin) setClipCorsHeaders(res, originHeader);
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      if (req.method === 'POST' || req.method === 'DELETE') {
+        const allowExtClip = req.method === 'POST' && pathname === '/api/clip' && extOrigin;
+        if (!isAllowedOrigin(originHeader, serverPort) && !allowExtClip) {
+          sendError(res, 403, 'Forbidden origin');
+          return;
+        }
+        if (allowExtClip) {
+          setClipCorsHeaders(res, originHeader);
         }
         const ct = String(req.headers['content-type'] || '').toLowerCase();
         if (!ct.startsWith('application/json')) {
@@ -493,11 +534,46 @@ export function createServer({
         return;
       }
 
+      if (req.method === 'GET' && pathname === '/api/clip/ping') {
+        if (originHeader && !isAllowedOrigin(originHeader, serverPort) && !extOrigin) {
+          sendError(res, 403, 'Forbidden origin');
+          return;
+        }
+        if (extOrigin) setClipCorsHeaders(res, originHeader);
+        sendJson(res, 200, {
+          ok: true,
+          version,
+          stats: store.stats(),
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/clip') {
+        const body = await readJsonBody(req, 600 * 1024);
+        try {
+          const saved = await saveWebClip({
+            clipsDir: effectiveClipsDir,
+            store,
+            indexer,
+            title: body.title,
+            url: body.url,
+            content: body.content,
+            selection: body.selection,
+            tags: body.tags,
+            note: body.note,
+          });
+          sendJson(res, 201, saved);
+        } catch (err) {
+          sendError(res, 400, err?.message || 'Invalid web clip payload');
+        }
+        return;
+      }
+
       if (req.method === 'GET' && pathname === '/api/recent') {
         const limitRaw = Number(url.searchParams.get('limit') || 12);
         const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 50) : 12;
         const sourceParam = String(url.searchParams.get('source') || '').trim().toLowerCase();
-        const validSources = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
+        const validSources = new Set(['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin']);
         const extParam = String(url.searchParams.get('ext') || '').trim().toLowerCase() || null;
         const sinceRaw = String(url.searchParams.get('since') || '').trim();
         const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
@@ -537,7 +613,7 @@ export function createServer({
         }
         sendJson(res, 200, {
           ...doc,
-          canDelete: Boolean(doc.source === 'note' || doc.source === 'clipboard'),
+          canDelete: Boolean(doc.source === 'note' || doc.source === 'clipboard' || doc.source === 'clip'),
         });
         return;
       }
@@ -571,9 +647,10 @@ export function createServer({
           return;
         }
         const inNotes = Boolean(notesDir && isUnderDir(doc.path, notesDir));
+        const inClips = Boolean(effectiveClipsDir && isUnderDir(doc.path, effectiveClipsDir));
         const inClipboard = Boolean(clipboardDir && isUnderDir(doc.path, clipboardDir));
-        if (!inNotes && !inClipboard) {
-          sendError(res, 403, 'Only built-in Quick Notes and clipboard logs can be deleted');
+        if (!inNotes && !inClips && !inClipboard) {
+          sendError(res, 403, 'Only built-in Quick Notes, web clips, and clipboard logs can be deleted');
           return;
         }
         try {
@@ -682,7 +759,11 @@ export function createServer({
         const resolved = normalizePath(rawPath);
         config.folders = config.folders.filter((f) => !samePath(f, resolved));
         saveConfig(config);
-        if (!samePath(resolved, notesDir) && (!clipboardDir || !samePath(resolved, clipboardDir))) {
+        if (
+          !samePath(resolved, notesDir) &&
+          (!effectiveClipsDir || !samePath(resolved, effectiveClipsDir)) &&
+          (!clipboardDir || !samePath(resolved, clipboardDir))
+        ) {
           store.removeUnderPrefix(resolved);
         }
         indexer.startWatching();

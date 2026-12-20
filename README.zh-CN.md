@@ -28,6 +28,7 @@
 - **🔎 搜索语法、最近记忆与安全 Markdown 预览**：支持行内 `source:` / `ext:` / `since:`（`24h`/`7d`/`30d`）筛选、多词 `AND` 优先排序、文件名匹配、语义长尾降噪、首页最近记忆卡片流、纯 DOM 安全 Markdown 渲染预览（渲染/原文切换 + 复制）以及内置笔记/剪贴板二次确认删除。
 - **🌐 10 语种界面语言库（`web/locales/`，含 RTL）**：内置 `en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`fr`、`de`、`ru`、`ar`（阿拉伯语从右向左排版）独立 JSON 语种包，自动匹配浏览器语言并在 CI 中校验 100% 键完整度。
 - **📸 多语种 OCR 配置**：支持通过 Web UI 或 CLI `--lang` 参数指定截图识别语种（Windows WinRT OCR / Tesseract 自动映射，兼容日文假名字间空格清理）。
+- **🌐 浏览器网页剪藏扩展（`extension/`，Manifest V3）**：支持 Chrome / Edge / Brave / Arc，一键将网页正文（自动转纯净 Markdown）、划词选区或书签保存到本地 `~/.lumen/clips/`（支持 `Alt+Shift+L` 快捷键与右键菜单，严格仅限本机回环地址）。
 - **🔌 标准 stdio MCP Server（`lumen mcp`）**：零依赖 JSON-RPC 2.0 MCP 服务，可将 Claude Desktop、Cursor 或 Antigravity 直连你的本地第二大脑，提供 6 个工具（`search_memory`、`get_memory`、`related_memories`、`list_recent_memories`、`add_note`、`memory_status`）和 `lumen://doc/<id>` 资源。
 - **🕸️ 相关记忆推荐（Related Memories）**：基于文档向量质心相似度（无向量时自动降级关键词匹配），通过 `GET /api/related`、`lumen related <docId>` 及预览弹窗底部卡片与返回栈联动。
 - **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas` 和浏览器书签 HTML 示例）。
@@ -107,6 +108,9 @@ ollama pull qwen2.5:3b
 node bin/lumen.js llm status
 node bin/lumen.js ask "怎么保护个人数据不被上传？"
 node bin/lumen.js ask "向量数据库" --summarize
+
+# 命令行剪藏网页/书签（也可加载 extension/ 浏览器扩展一键剪藏）
+node bin/lumen.js clip https://example.com/article --title "好文收藏" --tags ai,local --note "回头细看"
 
 # MCP Server（对接 Claude Desktop / Cursor / Antigravity）
 node bin/lumen.js mcp config

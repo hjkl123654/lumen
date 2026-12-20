@@ -5,6 +5,7 @@
 Lumen is designed to keep personal knowledge strictly local and private:
 
 - **Loopback-only HTTP server**: Binds strictly to `127.0.0.1` and validates `Host` and `Origin` headers to mitigate DNS rebinding and cross-site requests.
+- **Scoped browser extension policy**: Strictly validated `chrome-extension://` and `moz-extension://` origins are permitted **only** on `GET /api/clip/ping`, `POST /api/clip`, and their `OPTIONS` preflight (never `*`, never `http(s)://` web origins). Extension origins are rejected (`403`) on all other mutation routes (`/api/doc`, `/api/folders`, `/api/open`, `/api/capture`, `/api/llm/config`, `/api/notes`).
 - **Strict JSON mutation checks**: All `POST` and `DELETE` endpoints require `Content-Type: application/json`.
 - **Safe path handling**: Static assets and plugin note outputs validate resolved paths against their base directories. `/api/doc`, `/api/thumb`, and `/api/open` only serve or open already-indexed document IDs.
 - **Loopback LLM enforcement**: Ollama connections are restricted to `127.0.0.1`, `localhost`, or `::1` unless explicitly overridden with `LUMEN_ALLOW_REMOTE_LLM=1` or `--allow-remote`.

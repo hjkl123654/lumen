@@ -2,6 +2,16 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.5.0] - 2026-12-20
+
+### Added
+- **Manifest V3 Browser Web Clipper Extension (`extension/`)**: Loopback-only Chrome/Edge/Brave/Arc extension with 3 clip modes (Article HTML→Markdown extraction, Highlighted Selection, Bookmark), tags & notes, right-click context menus, `Alt+Shift+L` shortcut, bilingual EN/中文 UI, pure-Node generated PNG icons (`scripts/generate-extension-icons.js`), and zero external dependencies.
+- **Web Clip API & `clip` Memory Source (`src/clip.js`, `src/server.js`)**: New `POST /api/clip` and `GET /api/clip/ping` endpoints with scoped CORS strictly limited to `chrome-extension://` / `moz-extension://` origins (blocked on all other mutation routes), `~/.lumen/clips/` built-in folder, `lumen clip` CLI command, `🌐 clip` badge, and `source:clip` filter pill across Web UI, search, and MCP.
+- **Locale & Release Check Upgrades**: Added `filterClips` across all 10 UI locales (81 keys each) and added MV3 manifest + icon + loopback `host_permissions` checks in `scripts/check-release.js`.
+
+### Fixed
+- Eliminated the Windows parallel test race on `.test-tmp` inside `test/helpers.js`.
+
 ## [0.4.0] - 2026-12-20
 
 ### Added

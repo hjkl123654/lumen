@@ -8,7 +8,7 @@ import { findRelatedDocuments } from './related.js';
 import { hybridSearch, parseSince } from './search.js';
 
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
-const VALID_SOURCES = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
+const VALID_SOURCES = new Set(['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin']);
 const MAX_NOTE_BYTES = 100 * 1024;
 
 function isUnderDir(filePath, dir) {
@@ -19,11 +19,12 @@ function isUnderDir(filePath, dir) {
   return fk === dk || fk.startsWith(prefix);
 }
 
-function makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir }) {
+function makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir }) {
   return (docPath, ext) => {
     if (isImage(docPath) || isImage(`x${ext || ''}`)) return 'screenshot';
     if (isUnderDir(docPath, clipboardDir)) return 'clipboard';
     if (isUnderDir(docPath, pluginsDataDir)) return 'plugin';
+    if (isUnderDir(docPath, clipsDir)) return 'clip';
     if (isUnderDir(docPath, notesDir)) return 'note';
     return 'file';
   };
@@ -51,7 +52,7 @@ const TOOL_DEFINITIONS = [
       properties: {
         query: { type: 'string', description: 'Search query (supports inline source:, ext:, since: filters).' },
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum number of results (default 10).' },
-        source: { type: 'string', enum: ['file', 'note', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
+        source: { type: 'string', enum: ['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
         ext: { type: 'string', description: 'Filter by file extension (e.g. ".md" or "md").' },
         since: { type: 'string', description: 'Filter by recency (e.g. "24h", "7d", "30d").' },
       },
@@ -91,7 +92,7 @@ const TOOL_DEFINITIONS = [
       type: 'object',
       properties: {
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum number of memories (default 12).' },
-        source: { type: 'string', enum: ['file', 'note', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
+        source: { type: 'string', enum: ['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
         ext: { type: 'string', description: 'Filter by file extension (e.g. ".md" or "md").' },
         since: { type: 'string', description: 'Filter by recency (e.g. "24h", "7d", "30d").' },
       },
@@ -150,13 +151,14 @@ export function createMcpHandler({
   embedderRef,
   indexer,
   notesDir,
+  clipsDir = null,
   clipboardDir = null,
   pluginsDataDir = null,
   config = {},
   pluginState = null,
   version = '0.4.0',
 }) {
-  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
 
   async function callTool(name, args = {}) {
     if (name === 'search_memory') {

@@ -19,12 +19,14 @@ const REQUIRED_FILES = [
   '.gitignore',
   'web/locales/manifest.json',
   'web/locales/en.json',
+  'extension/manifest.json',
 ];
 
 const JS_DIRS = [
   'bin',
   'src',
   'web',
+  'extension',
   'scripts',
   'desktop',
   'examples/plugins',
@@ -117,6 +119,34 @@ if (!fs.existsSync(brandDir)) {
       errors.push(`brand/${name} references an external HTTP image`);
     }
   }
+}
+
+// 5. Validate MV3 browser extension manifest
+try {
+  const extDir = path.join(ROOT, 'extension');
+  const manifestPath = path.join(extDir, 'manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  if (manifest.manifest_version !== 3) {
+    errors.push('extension/manifest.json must use manifest_version 3');
+  }
+  for (const [size, rel] of Object.entries(manifest.icons || {})) {
+    const iconFile = path.join(extDir, rel);
+    if (!fs.existsSync(iconFile)) {
+      errors.push(`extension/manifest.json missing icon (${size}): ${rel}`);
+    }
+  }
+  for (const host of manifest.host_permissions || []) {
+    try {
+      const u = new URL(String(host).replace(/\/\*$/, '/'));
+      if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') {
+        errors.push(`extension/manifest.json host_permissions must stay loopback-only: ${host}`);
+      }
+    } catch {
+      errors.push(`extension/manifest.json invalid host_permissions entry: ${host}`);
+    }
+  }
+} catch (err) {
+  errors.push(`Invalid extension/manifest.json: ${err?.message || err}`);
 }
 
 if (errors.length > 0) {

@@ -78,5 +78,6 @@
   "timeDaysAgo": "vor {n} T.",
   "relatedMemories": "Verwandte Erinnerungen",
   "back": "Zurück",
-  "similarityMatch": "{pct}% Übereinstimmung"
+  "similarityMatch": "{pct}% Übereinstimmung",
+  "filterClips": "Web-Clips"
 }

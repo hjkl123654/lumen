@@ -1,5 +1,5 @@
 const RRF_K = 60;
-const VALID_SOURCES = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
+const VALID_SOURCES = new Set(['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin']);
 
 export function parseSince(raw, nowMs = Date.now()) {
   if (raw === null || raw === undefined) return null;

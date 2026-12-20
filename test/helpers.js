@@ -9,21 +9,22 @@ export const REPO_ROOT = path.resolve(__dirname, '..');
 const TEST_TMP_ROOT = path.join(REPO_ROOT, '.test-tmp');
 
 export function createTempDir(prefix = 'run') {
-  fs.mkdirSync(TEST_TMP_ROOT, { recursive: true });
   const dir = path.join(TEST_TMP_ROOT, `${prefix}-${crypto.randomBytes(6).toString('hex')}`);
-  fs.mkdirSync(dir, { recursive: true });
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    if (err?.code === 'ENOENT') {
+      fs.mkdirSync(TEST_TMP_ROOT, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
+    } else {
+      throw err;
+    }
+  }
   return dir;
 }
 
 export function removeTempDir(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
-  try {
-    if (fs.existsSync(TEST_TMP_ROOT) && fs.readdirSync(TEST_TMP_ROOT).length === 0) {
-      fs.rmdirSync(TEST_TMP_ROOT);
-    }
-  } catch {
-    // ignore cleanup race
-  }
 }
 
 export function createFakeEmbedder() {

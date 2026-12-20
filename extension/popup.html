@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumen Web Clipper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="clip-header">
+    <div class="brand">
+      <img src="icons/icon-48.png" alt="Lumen" class="brand-icon">
+      <div>
+        <div class="brand-name">Lumen Clipper</div>
+        <div class="brand-sub" id="brandSub">Local-first Web Memory</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="status-pill offline" id="statusPill">Checking…</span>
+      <button type="button" class="icon-btn" id="settingsBtn" title="Server settings" aria-label="Server settings">⚙</button>
+    </div>
+  </header>
+
+  <section class="settings-panel hidden" id="settingsPanel">
+    <label class="field-label" for="serverUrlInput" id="serverUrlLabel">Local Lumen URL</label>
+    <div class="settings-row">
+      <input type="text" id="serverUrlInput" placeholder="http://127.0.0.1:4242" autocomplete="off">
+      <button type="button" class="btn-secondary" id="saveServerBtn">Save</button>
+    </div>
+    <p class="hint" id="serverError"></p>
+  </section>
+
+  <div class="mode-tabs" role="tablist" aria-label="Clip mode">
+    <button type="button" class="mode-tab active" data-mode="article" id="tabArticle">Article</button>
+    <button type="button" class="mode-tab" data-mode="selection" id="tabSelection">Selection</button>
+    <button type="button" class="mode-tab" data-mode="bookmark" id="tabBookmark">Bookmark</button>
+  </div>
+
+  <p class="notice hidden" id="pageNotice"></p>
+
+  <main class="clip-body">
+    <label class="field">
+      <span class="field-label" id="titleLabel">Title</span>
+      <input type="text" id="titleInput" autocomplete="off">
+    </label>
+
+    <div class="url-row" id="urlDisplay" title=""></div>
+
+    <label class="field">
+      <span class="field-label" id="tagsLabel">Tags</span>
+      <input type="text" id="tagsInput" placeholder="ai, reading, reference" autocomplete="off">
+    </label>
+
+    <label class="field">
+      <span class="field-label" id="noteLabel">Note (optional)</span>
+      <textarea id="noteInput" rows="2" placeholder="Why are you saving this?"></textarea>
+    </label>
+
+    <details class="preview-box" id="previewBox">
+      <summary class="preview-summary">
+        <span id="previewTitle">Preview Markdown</span>
+        <span class="preview-count" id="previewCount">0 chars</span>
+      </summary>
+      <pre class="preview-text" id="previewText"></pre>
+    </details>
+  </main>
+
+  <p class="feedback hidden" id="feedback" role="status"></p>
+
+  <footer class="clip-footer">
+    <button type="button" class="btn-secondary" id="openLumenBtn">Open Lumen</button>
+    <button type="button" class="btn-primary" id="saveBtn">Save to Lumen</button>
+  </footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -78,5 +78,6 @@
   "timeDaysAgo": "hace {n}d",
   "relatedMemories": "Recuerdos relacionados",
   "back": "Atrás",
-  "similarityMatch": "{pct}% de coincidencia"
+  "similarityMatch": "{pct}% de coincidencia",
+  "filterClips": "Recortes"
 }

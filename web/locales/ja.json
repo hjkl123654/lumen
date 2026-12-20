@@ -78,5 +78,6 @@
   "timeDaysAgo": "{n} 日前",
   "relatedMemories": "関連する記憶",
   "back": "戻る",
-  "similarityMatch": "一致度 {pct}%"
+  "similarityMatch": "一致度 {pct}%",
+  "filterClips": "ウェブクリップ"
 }

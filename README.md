@@ -28,6 +28,7 @@
 - **🔎 Search Filters, Timeline & Safe Markdown Preview** — Supports inline `source:`, `ext:`, and `since:` (`24h`/`7d`/`30d`) filters, `AND`-first ranking, filename matching, adaptive semantic noise suppression, homepage Recent Memories timeline, rendered/raw Markdown preview (pure DOM, zero `innerHTML`), and safe deletion for built-in notes/clipboard logs.
 - **🌐 10-Language UI Library (`web/locales/`) & RTL Support** — Ships with standalone JSON packs for English, Simplified/Traditional Chinese, Japanese, Korean, Spanish, French, German, Russian, and Arabic (`rtl`), auto-detects browser language, and validates 100% key parity in CI.
 - **📸 Multi-Language Screenshot OCR** *(opt-in)* — Configurable `ocrLang` via Windows WinRT (`Windows.Media.Ocr`) or `tesseract` with BCP-47 mapping and CJK + Japanese kana spacing cleanup.
+- **🌐 Browser Web Clipper Extension (`extension/`, MV3)** — One-click save full articles (clean Markdown), highlighted selections, or bookmarks directly into `~/.lumen/clips/` via `POST /api/clip` (`Alt+Shift+L` or right-click menu, strictly loopback-only).
 - **🔌 Standard stdio MCP Server (`lumen mcp`)** — Connect Claude Desktop, Cursor, or Antigravity directly to your local second brain over JSON-RPC 2.0 with 6 tools (`search_memory`, `get_memory`, `related_memories`, `list_recent_memories`, `add_note`, `memory_status`) and `lumen://doc/<id>` resources.
 - **🕸️ Related Memories** — Automatic semantic centroid similarity (with keyword fallback) exposed via `GET /api/related`, `lumen related <docId>`, and an interactive Back-navigable panel inside the preview modal.
 - **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas` and browser bookmarks HTML examples).
@@ -124,6 +125,9 @@ node bin/lumen.js llm status
 node bin/lumen.js ask "怎么保护个人数据不被上传？"
 node bin/lumen.js ask "向量数据库" --summarize
 
+# Web Clip / Bookmark via CLI (or use the MV3 extension in extension/)
+node bin/lumen.js clip https://example.com/article --title "Great Read" --tags ai,local --note "Check later"
+
 # MCP Server (for Claude Desktop / Cursor / Antigravity)
 node bin/lumen.js mcp config
 node bin/lumen.js mcp
@@ -163,7 +167,8 @@ See [`SECURITY.md`](SECURITY.md) for the full threat model.
 - [x] v0.2: Search syntax (`source:`/`ext:`/`since:`), semantic tail-noise filtering, Recent Memories timeline, rendered Markdown preview & EN/中文 UI
 - [x] v0.3: 10-language UI locale library (`web/locales/`, RTL Arabic), multi-language OCR config (`--lang`) & CI translation parity checks
 - [x] v0.4: Standard stdio MCP server (`lumen mcp`, 6 tools + resources) & Related Memories with preview navigation
-- [ ] v0.5: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
+- [x] v0.5: Manifest V3 browser Web Clipper extension (`extension/`), `/api/clip` API, `lumen clip` CLI & `clip` memory source
+- [ ] v0.6: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
 
 ---
 

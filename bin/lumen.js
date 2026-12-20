@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAllFolders, getScreenshotFolders, startLumenServer } from '../src/app.js';
 import { createOcr, isImage } from '../src/capture/ocr.js';
+import { saveWebClip } from '../src/clip.js';
 import {
   DEFAULT_OLLAMA_URL,
   detectScreenshotFolders,
@@ -42,6 +43,8 @@ Usage:
                                          Search indexed files (also supports source:/ext:/since: inline)
   lumen recent [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]
                                          List recently modified memories
+  lumen clip [url] [--title T] [--tags a,b] [--note N] [--file PATH] [--json]
+                                         Save a web clip or bookmark locally and index it
   lumen related <docId> [--limit N] [--json]
                                          Find memories related to a document
   lumen mcp [config]                     Run stdio MCP server (or print client config snippet)
@@ -89,7 +92,11 @@ function parseFlags(args) {
       a === '--source' ||
       a === '--ext' ||
       a === '--since' ||
-      a === '--lang'
+      a === '--lang' ||
+      a === '--title' ||
+      a === '--tags' ||
+      a === '--note' ||
+      a === '--file'
     ) {
       const val = args[++i];
       if (val === undefined) {
@@ -107,7 +114,11 @@ function parseFlags(args) {
       a.startsWith('--source=') ||
       a.startsWith('--ext=') ||
       a.startsWith('--since=') ||
-      a.startsWith('--lang=')
+      a.startsWith('--lang=') ||
+      a.startsWith('--title=') ||
+      a.startsWith('--tags=') ||
+      a.startsWith('--note=') ||
+      a.startsWith('--file=')
     ) {
       const eq = a.indexOf('=');
       flags[a.slice(2, eq)] = a.slice(eq + 1);
@@ -162,14 +173,14 @@ async function cmdAdd(dirArg) {
 async function cmdRemove(dirArg) {
   if (!dirArg) throw new Error('Usage: lumen remove <dir>');
   const resolved = normalizePath(dirArg);
-  const { notesDir, clipboardDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, clipboardDir, dbPath } = ensureHome();
   const config = loadConfig();
   const before = config.folders.length;
   config.folders = config.folders.filter((f) => !samePath(f, resolved));
   saveConfig(config);
 
   const store = new Store(dbPath);
-  const protectedDir = samePath(resolved, notesDir) || samePath(resolved, clipboardDir);
+  const protectedDir = samePath(resolved, notesDir) || samePath(resolved, clipsDir) || samePath(resolved, clipboardDir);
   const removedDocs = protectedDir ? 0 : store.removeUnderPrefix(resolved);
   store.close();
 
@@ -181,9 +192,10 @@ async function cmdRemove(dirArg) {
 }
 
 async function cmdFolders() {
-  const { notesDir, clipboardDir } = ensureHome();
+  const { notesDir, clipsDir, clipboardDir } = ensureHome();
   const config = loadConfig();
   console.log(`Built-in notes:     ${notesDir}`);
+  console.log(`Built-in clips:     ${clipsDir}`);
   console.log(`Built-in clipboard: ${clipboardDir}`);
   if (config.folders.length === 0) {
     console.log('No extra folders configured. Use "lumen add <dir>" to add one.');
@@ -204,7 +216,7 @@ async function cmdFolders() {
 }
 
 async function cmdIndex() {
-  const { notesDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath } = ensureHome();
   const config = loadConfig();
   const store = new Store(dbPath);
   const embedder = await createEmbedder({
@@ -219,7 +231,7 @@ async function cmdIndex() {
   const indexer = new Indexer({
     store,
     getEmbedder: () => embedder,
-    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir),
+    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
     getScreenshotFolders: () => getScreenshotFolders(config),
     ocr,
     customExtractors: pluginState.extractorsByExt,
@@ -245,7 +257,7 @@ async function cmdIndex() {
   }
 }
 
-function makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir }) {
+function makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir }) {
   const isUnder = (filePath, dir) => {
     if (!dir) return false;
     const fk = pathKey(filePath);
@@ -257,6 +269,7 @@ function makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir }) {
     if (isImage(docPath) || isImage(`x${ext || ''}`)) return 'screenshot';
     if (isUnder(docPath, clipboardDir)) return 'clipboard';
     if (isUnder(docPath, pluginsDataDir)) return 'plugin';
+    if (isUnder(docPath, clipsDir)) return 'clip';
     if (isUnder(docPath, notesDir)) return 'note';
     return 'file';
   };
@@ -271,7 +284,7 @@ async function cmdSearch(queryParts, flags) {
   const limit = flags.limit !== undefined ? Number(flags.limit) : 10;
   if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
 
-  const { notesDir, clipboardDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, clipboardDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
   const config = loadConfig();
   const store = new Store(dbPath);
   const embedder = await createEmbedder({
@@ -281,7 +294,7 @@ async function cmdSearch(queryParts, flags) {
     allowDownload: false,
   });
 
-  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
   const sinceMs = flags.since ? parseSince(flags.since) : null;
   const res = await hybridSearch({
     store,
@@ -318,9 +331,9 @@ async function cmdRecent(flags) {
   const limit = flags.limit !== undefined ? Number(flags.limit) : 12;
   if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
 
-  const { notesDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
   const store = new Store(dbPath);
-  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
   const sinceMs = flags.since ? parseSince(flags.since) : null;
   const sourceFilter = flags.source ? String(flags.source).trim().toLowerCase() : null;
   const fetchLimit = sourceFilter ? Math.min(50, limit * 3) : limit;
@@ -364,6 +377,59 @@ async function cmdRecent(flags) {
   }
 }
 
+async function cmdClip(urlArg, flags) {
+  let content = '';
+  if (flags.file) {
+    const filePath = normalizePath(flags.file);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      throw new Error(`File not found: ${filePath}`);
+    }
+    content = fs.readFileSync(filePath, 'utf8');
+  }
+  const url = urlArg ? String(urlArg).trim() : null;
+  const note = flags.note ? String(flags.note).trim() : '';
+  if (!url && !content.trim() && !note) {
+    throw new Error('Usage: lumen clip [url] [--title T] [--tags a,b] [--note N] [--file PATH] [--json]');
+  }
+
+  const { notesDir, clipsDir, clipboardDir, pluginsDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
+  const config = loadConfig();
+  const store = new Store(dbPath);
+  const embedder = await createEmbedder({
+    model: config.model,
+    cacheDir: modelsDir,
+    hfEndpoint: config.hfEndpoint,
+    allowDownload: false,
+  });
+  const pluginState = await loadPlugins(pluginsDir);
+  const indexer = new Indexer({
+    store,
+    getEmbedder: () => embedder,
+    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
+    customExtractors: pluginState.extractorsByExt,
+  });
+
+  try {
+    const saved = await saveWebClip({
+      clipsDir,
+      store,
+      indexer,
+      title: flags.title || '',
+      url,
+      content,
+      tags: flags.tags || '',
+      note,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(saved, null, 2));
+    } else {
+      console.log(`Clipped #${saved.docId}: ${saved.title} -> ${saved.path}`);
+    }
+  } finally {
+    store.close();
+  }
+}
+
 async function cmdRelated(docIdArg, flags) {
   const docId = Number(docIdArg);
   if (!Number.isInteger(docId) || docId <= 0) {
@@ -374,9 +440,9 @@ async function cmdRelated(docIdArg, flags) {
     throw new Error(`Invalid limit: ${flags.limit}`);
   }
 
-  const { notesDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
   const store = new Store(dbPath);
-  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
   const res = findRelatedDocuments({ store, docId, limit, resolveSource });
   store.close();
 
@@ -422,7 +488,7 @@ async function cmdMcp(rest) {
     throw new Error('Usage: lumen mcp [config]');
   }
 
-  const { notesDir, clipboardDir, pluginsDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, clipboardDir, pluginsDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
   const config = loadConfig();
   const store = new Store(dbPath);
   const embedderRef = {
@@ -437,7 +503,7 @@ async function cmdMcp(rest) {
   const indexer = new Indexer({
     store,
     getEmbedder: () => embedderRef.current,
-    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir),
+    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
     customExtractors: pluginState.extractorsByExt,
   });
 
@@ -461,6 +527,7 @@ async function cmdMcp(rest) {
       embedderRef,
       indexer,
       notesDir,
+      clipsDir,
       clipboardDir,
       pluginsDataDir,
       config,
@@ -475,7 +542,7 @@ async function cmdMcp(rest) {
 }
 
 async function cmdStatus() {
-  const { home, notesDir, clipboardDir, dbPath } = ensureHome();
+  const { home, notesDir, clipsDir, clipboardDir, dbPath } = ensureHome();
   const config = loadConfig();
   const store = new Store(dbPath);
   const stats = store.stats();
@@ -491,6 +558,7 @@ async function cmdStatus() {
 
   console.log(`Lumen Home:    ${home}`);
   console.log(`Notes Dir:     ${notesDir}`);
+  console.log(`Clips Dir:     ${clipsDir}`);
   console.log(`Clipboard Dir: ${clipboardDir}`);
   console.log(`Folders:       ${config.folders.length}`);
   console.log(`Documents:     ${stats.docs}`);
@@ -713,7 +781,7 @@ async function cmdOcr(imgArg, flags = {}) {
 }
 
 async function cmdPlugins(rest) {
-  const { notesDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath } = ensureHome();
+  const { notesDir, clipsDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath } = ensureHome();
   const sub = rest[0] || 'list';
   const pluginState = await loadPlugins(pluginsDir);
 
@@ -757,7 +825,7 @@ async function cmdPlugins(rest) {
       const indexer = new Indexer({
         store,
         getEmbedder: () => embedder,
-        getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir),
+        getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
         customExtractors: pluginState.extractorsByExt,
       });
       try {
@@ -827,6 +895,8 @@ async function main() {
     await cmdSearch(rest, flags);
   } else if (cmd === 'recent') {
     await cmdRecent(flags);
+  } else if (cmd === 'clip') {
+    await cmdClip(rest[0], flags);
   } else if (cmd === 'related') {
     await cmdRelated(rest[0], flags);
   } else if (cmd === 'mcp') {

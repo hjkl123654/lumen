@@ -78,5 +78,6 @@
   "timeDaysAgo": "{n}일 전",
   "relatedMemories": "관련 기억",
   "back": "뒤로",
-  "similarityMatch": "유사도 {pct}%"
+  "similarityMatch": "유사도 {pct}%",
+  "filterClips": "웹 클립"
 }

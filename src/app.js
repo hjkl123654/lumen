@@ -25,8 +25,8 @@ export function getPackageVersion() {
   return pkg.version;
 }
 
-export function getAllFolders(config, notesDir, clipboardDir, pluginsDataDir) {
-  const list = [notesDir, clipboardDir, pluginsDataDir, ...(config.folders || [])].filter(Boolean);
+export function getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir) {
+  const list = [notesDir, clipsDir, clipboardDir, pluginsDataDir, ...(config.folders || [])].filter(Boolean);
   const deduped = [];
   for (const dir of list) {
     if (!deduped.some((existing) => samePath(existing, dir))) {
@@ -49,7 +49,7 @@ export async function startLumenServer({
   watch = true,
 } = {}) {
   const version = getPackageVersion();
-  const { home, notesDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath } = ensureHome(customHome);
+  const { home, notesDir, clipsDir, modelsDir, clipboardDir, pluginsDir, pluginsDataDir, dbPath } = ensureHome(customHome);
   const config = loadConfig(customHome);
   const listenPort = port !== undefined ? Number(port) : config.port;
   if (!Number.isInteger(listenPort) || listenPort < 0 || listenPort > 65535) {
@@ -73,7 +73,7 @@ export async function startLumenServer({
   const indexer = new Indexer({
     store,
     getEmbedder: () => embedderRef.current,
-    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir),
+    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
     getScreenshotFolders: () => getScreenshotFolders(config),
     ocr,
     customExtractors: pluginState.extractorsByExt,
@@ -152,6 +152,7 @@ export async function startLumenServer({
     config,
     saveConfig: (c) => saveConfig(c, customHome),
     notesDir,
+    clipsDir,
     clipboardDir,
     pluginsDataDir,
     pluginState,

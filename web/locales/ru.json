@@ -78,5 +78,6 @@
   "timeDaysAgo": "{n} дн. назад",
   "relatedMemories": "Связанные записи",
   "back": "Назад",
-  "similarityMatch": "совпадение {pct}%"
+  "similarityMatch": "совпадение {pct}%",
+  "filterClips": "Веб-вырезки"
 }

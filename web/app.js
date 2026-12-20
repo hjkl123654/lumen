@@ -100,6 +100,7 @@
     filterAll: 'All',
     filterFiles: 'Files',
     filterNotes: 'Notes',
+    filterClips: 'Web Clips',
     filterScreenshots: 'Screenshots',
     filterClipboard: 'Clipboard',
     filterPlugins: 'Plugins',
@@ -589,6 +590,11 @@
         nb.className = 'badge source';
         nb.textContent = '📝 note';
         badges.appendChild(nb);
+      } else if (item.source === 'clip') {
+        const wb = document.createElement('span');
+        wb.className = 'badge source';
+        wb.textContent = '🌐 clip';
+        badges.appendChild(wb);
       } else if (item.source === 'plugin') {
         const pb = document.createElement('span');
         pb.className = 'badge source';
