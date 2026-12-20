@@ -17,6 +17,7 @@ import {
   saveConfig,
 } from '../src/config.js';
 import { createEmbedder } from '../src/embedder.js';
+import { exportMemories, writeExportFile } from '../src/export.js';
 import { Indexer } from '../src/indexer.js';
 import { checkOllama } from '../src/llm/ollama.js';
 import { askMemory, askMemoryStream } from '../src/llm/qa.js';
@@ -39,10 +40,13 @@ Usage:
   lumen remove <dir>                     Remove a folder from index
   lumen folders                          List indexed folders
   lumen index                            Index all folders (and enabled screenshots) and exit
-  lumen search <query...> [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]
-                                         Search indexed files (also supports source:/ext:/since: inline)
-  lumen recent [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]
+  lumen search <query...> [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--json]
+                                         Search indexed files (also supports source:/ext:/tag:/since: inline)
+  lumen recent [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--json]
                                          List recently modified memories
+  lumen tags [--limit N] [--json]        List extracted tags across indexed memories
+  lumen export <file.json> [--source S] [--all] [--json]
+                                         Export portable JSON backup of built-in memories (or --all)
   lumen clip [url] [--title T] [--tags a,b] [--note N] [--file PATH] [--json]
                                          Save a web clip or bookmark locally and index it
   lumen related <docId> [--limit N] [--json]
@@ -78,7 +82,8 @@ function parseFlags(args) {
       a === '--version' ||
       a === '-v' ||
       a === '--summarize' ||
-      a === '--allow-remote'
+      a === '--allow-remote' ||
+      a === '--all'
     ) {
       flags[a.replace(/^-+/, '')] = true;
     } else if (
@@ -96,7 +101,8 @@ function parseFlags(args) {
       a === '--title' ||
       a === '--tags' ||
       a === '--note' ||
-      a === '--file'
+      a === '--file' ||
+      a === '--tag'
     ) {
       const val = args[++i];
       if (val === undefined) {
@@ -118,7 +124,8 @@ function parseFlags(args) {
       a.startsWith('--title=') ||
       a.startsWith('--tags=') ||
       a.startsWith('--note=') ||
-      a.startsWith('--file=')
+      a.startsWith('--file=') ||
+      a.startsWith('--tag=')
     ) {
       const eq = a.indexOf('=');
       flags[a.slice(2, eq)] = a.slice(eq + 1);
@@ -277,9 +284,9 @@ function makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir }
 
 async function cmdSearch(queryParts, flags) {
   const query = queryParts.join(' ').trim();
-  const hasFilters = Boolean(flags.source || flags.ext || flags.since);
+  const hasFilters = Boolean(flags.source || flags.ext || flags.tag || flags.since);
   if (!query && !hasFilters) {
-    throw new Error('Usage: lumen search <query...> [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]');
+    throw new Error('Usage: lumen search <query...> [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--json]');
   }
   const limit = flags.limit !== undefined ? Number(flags.limit) : 10;
   if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
@@ -303,6 +310,7 @@ async function cmdSearch(queryParts, flags) {
     limit,
     source: flags.source || null,
     ext: flags.ext || null,
+    tag: flags.tag || null,
     sinceMs,
     resolveSource,
   });
@@ -336,9 +344,12 @@ async function cmdRecent(flags) {
   const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
   const sinceMs = flags.since ? parseSince(flags.since) : null;
   const sourceFilter = flags.source ? String(flags.source).trim().toLowerCase() : null;
-  const fetchLimit = sourceFilter ? Math.min(50, limit * 3) : limit;
+  const tagFilter = flags.tag ? String(flags.tag).trim() : null;
+  const fetchLimit = tagFilter ? Math.min(200, limit * 5) : (sourceFilter ? Math.min(50, limit * 3) : limit);
+  const tagDocIds = tagFilter ? store.getDocIdsByTag(tagFilter) : null;
 
-  let rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: flags.ext || null }).map((row) => {
+  const rawRows = store.listRecent({ limit: fetchLimit, sinceMs, ext: flags.ext || null });
+  let rows = (tagDocIds ? rawRows.filter((r) => tagDocIds.has(r.docId)) : rawRows).map((row) => {
     const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
     return {
       docId: row.docId,
@@ -374,6 +385,57 @@ async function cmdRecent(flags) {
     console.log(`   ${r.path}`);
     if (r.snippet) console.log(`   ${r.snippet}`);
     console.log('');
+  }
+}
+
+async function cmdTags(flags) {
+  const limit = flags.limit !== undefined ? Number(flags.limit) : 50;
+  if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
+
+  const { dbPath } = ensureHome();
+  const store = new Store(dbPath);
+  const tags = store.listTags({ limit });
+  store.close();
+
+  if (flags.json) {
+    console.log(JSON.stringify({ tags }, null, 2));
+    return;
+  }
+
+  console.log(`Tags (${tags.length}):\n`);
+  if (tags.length === 0) {
+    console.log('No tags found yet. Add #tags or YAML frontmatter tags in your Markdown notes.');
+    return;
+  }
+  for (const t of tags) {
+    console.log(`  #${t.tag}  (${t.count})`);
+  }
+}
+
+async function cmdExport(outArg, flags) {
+  if (!outArg) {
+    throw new Error('Usage: lumen export <file.json> [--source S] [--all] [--json]');
+  }
+  const { notesDir, clipsDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
+  const store = new Store(dbPath);
+  const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
+
+  try {
+    const payload = await exportMemories({
+      store,
+      resolveSource,
+      source: flags.source || null,
+      includeAll: Boolean(flags.all),
+      version: PKG.version,
+    });
+    const outPath = await writeExportFile(outArg, payload);
+    if (flags.json) {
+      console.log(JSON.stringify({ output: outPath, count: payload.count, schema: payload.schema }, null, 2));
+    } else {
+      console.log(`Exported ${payload.count} memories -> ${outPath}`);
+    }
+  } finally {
+    store.close();
   }
 }
 
@@ -895,6 +957,10 @@ async function main() {
     await cmdSearch(rest, flags);
   } else if (cmd === 'recent') {
     await cmdRecent(flags);
+  } else if (cmd === 'tags') {
+    await cmdTags(flags);
+  } else if (cmd === 'export') {
+    await cmdExport(rest[0], flags);
   } else if (cmd === 'clip') {
     await cmdClip(rest[0], flags);
   } else if (cmd === 'related') {

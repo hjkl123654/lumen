@@ -219,7 +219,7 @@ test('HTTP server security, status, search, and quick note creation', async () =
       headers: {
         'Content-Type': 'application/json',
         Origin: extOrigin,
-        'X-Lumen-Clipper': '0.5.0',
+        'X-Lumen-Clipper': '0.6.0',
       },
       body: JSON.stringify({
         title: 'Clipped Article',
@@ -271,6 +271,45 @@ test('HTTP server security, status, search, and quick note creation', async () =
       body: JSON.stringify({ path: dir }),
     });
     assert.equal(extFolderDenied.status, 403);
+
+    // Tags and Knowledge Graph endpoints
+    const tagsRes = await fetch(`${baseUrl}/api/tags?limit=10`);
+    assert.equal(tagsRes.status, 200);
+    const tagsJson = await tagsRes.json();
+    assert.ok(Array.isArray(tagsJson.tags));
+    assert.ok(tagsJson.tags.some((t) => t.tag === 'clip' || t.tag === 'local'));
+
+    const graphRes = await fetch(`${baseUrl}/api/graph?maxNodes=20`);
+    assert.equal(graphRes.status, 200);
+    const graphJson = await graphRes.json();
+    assert.ok(Array.isArray(graphJson.nodes) && graphJson.nodes.length >= 2);
+    assert.ok(Array.isArray(graphJson.edges));
+
+    // In-app editor PUT /api/doc (allowed for built-in note/clip, blocked for external & extension origin)
+    const editOk = await fetch(`${baseUrl}/api/doc?docId=${clipJson.docId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '# Clipped Updated\n\nEdited inline with #updatedtag.' }),
+    });
+    assert.equal(editOk.status, 200);
+    const editJson = await editOk.json();
+    assert.equal(editJson.canEdit, true);
+    assert.equal(editJson.title, 'Clipped Updated');
+    assert.ok(editJson.tags.includes('updatedtag'));
+
+    const editExtFileDenied = await fetch(`${baseUrl}/api/doc?docId=${extDoc.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '# Hacked' }),
+    });
+    assert.equal(editExtFileDenied.status, 403);
+
+    const editFromExtensionDenied = await fetch(`${baseUrl}/api/doc?docId=${clipJson.docId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: JSON.stringify({ text: '# From Extension' }),
+    });
+    assert.equal(editFromExtensionDenied.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();

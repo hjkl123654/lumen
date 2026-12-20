@@ -2,6 +2,19 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.6.0] - 2026-12-20
+
+### Added
+- **Interactive Knowledge Graph (`src/graph.js`, `GET /api/graph`)**: Force-directed HTML5 Canvas graph modal linking memories by `[[wikilink]]`, shared `#tag`, and semantic centroid similarity, with pan, zoom, drag, hover tooltips, and click-to-preview.
+- **Automatic Tag Indexing & Filtering (`src/tags.js`, `document_tags`)**: Extracts YAML frontmatter and inline `#tags` (including CJK, skipping code blocks, headings, hex colors, and URL fragments), with SQLite backfill, `tag:` search syntax, homepage Tag Cloud, `GET /api/tags`, `lumen tags`, and MCP 7th tool `list_tags`.
+- **In-App Markdown Editor (`PUT /api/doc`)**: Edit built-in Quick Notes and Web Clips directly inside the preview modal (`Ctrl/Cmd+S` save + automatic re-index & tag refresh); external files and extension origins are strictly rejected (`403`).
+- **Native macOS Vision OCR (`scripts/ocr-worker.swift`)**: Built-in Apple `VNRecognizeTextRequest` worker using the same base64 JSON-lines protocol as Windows OCR (falls back gracefully to `tesseract` when `swift` is unavailable).
+- **Portable Export (`src/export.js`, `lumen export`)**: Export built-in memories (or `--all` indexed files) to a clean `lumen-export-v1` JSON backup with full text and tags.
+- **Locale Expansion**: Added 9 new keys across all 10 UI locales (90 keys each).
+
+### Fixed
+- Electron desktop shell (`desktop/main.js`) now uses crisp PNG icons (`extension/icons/icon-48.png` / `icon-128.png`) for system tray and window icon instead of SVG.
+
 ## [0.5.0] - 2026-12-20
 
 ### Added

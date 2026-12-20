@@ -79,5 +79,14 @@
   "relatedMemories": "相關記憶",
   "back": "返回",
   "similarityMatch": "相關度 {pct}%",
-  "filterClips": "網頁剪藏"
+  "filterClips": "網頁剪藏",
+  "graph": "知識圖譜",
+  "graphTitle": "記憶知識圖譜",
+  "graphEmpty": "尚無可視化的記憶節點。",
+  "graphHint": "拖曳節點 · 滾輪縮放 · 點擊節點預覽",
+  "graphStats": "{nodes} 個節點 · {edges} 條關聯",
+  "tagsHeading": "標籤",
+  "edit": "編輯",
+  "cancel": "取消",
+  "savedChanges": "已儲存"
 }

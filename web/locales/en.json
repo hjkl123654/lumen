@@ -79,5 +79,14 @@
   "relatedMemories": "Related Memories",
   "back": "Back",
   "similarityMatch": "{pct}% match",
-  "filterClips": "Web Clips"
+  "filterClips": "Web Clips",
+  "graph": "Graph",
+  "graphTitle": "Memory Graph",
+  "graphEmpty": "No memories to visualize yet.",
+  "graphHint": "Drag nodes · Scroll to zoom · Click a node to preview",
+  "graphStats": "{nodes} nodes · {edges} links",
+  "tagsHeading": "Tags",
+  "edit": "Edit",
+  "cancel": "Cancel",
+  "savedChanges": "Saved"
 }

@@ -79,5 +79,14 @@
   "relatedMemories": "相关记忆",
   "back": "返回",
   "similarityMatch": "相关度 {pct}%",
-  "filterClips": "网页剪藏"
+  "filterClips": "网页剪藏",
+  "graph": "知识图谱",
+  "graphTitle": "记忆知识图谱",
+  "graphEmpty": "暂无可视化的记忆节点。",
+  "graphHint": "拖拽节点 · 滚轮缩放 · 点击节点打开预览",
+  "graphStats": "{nodes} 个节点 · {edges} 条关联",
+  "tagsHeading": "标签",
+  "edit": "编辑",
+  "cancel": "取消",
+  "savedChanges": "已保存"
 }

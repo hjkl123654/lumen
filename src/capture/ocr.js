@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WORKER_SCRIPT = path.resolve(__dirname, '..', '..', 'scripts', 'ocr-worker.ps1');
+const MACOS_WORKER_SCRIPT = path.resolve(__dirname, '..', '..', 'scripts', 'ocr-worker.swift');
 
 export const IMAGE_EXTS = new Set(['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tif', '.tiff']);
 
@@ -297,9 +298,211 @@ async function createTesseractOcr(lang = 'auto') {
   };
 }
 
+class MacOsVisionOcrClient {
+  constructor(lang = 'auto') {
+    this.engine = 'vision';
+    this.lang = String(lang || 'auto').trim() || 'auto';
+    this.activeLang = null;
+    this.availableLanguages = [];
+    this.reason = null;
+    this.child = null;
+    this.rl = null;
+    this.readyPromise = null;
+    this.idleTimer = null;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.queue = Promise.resolve();
+    this.closed = false;
+    this.fallback = null;
+  }
+
+  _resetIdleTimer() {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this._killChild();
+    }, 60000);
+    this.idleTimer.unref();
+  }
+
+  _killChild() {
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
+    if (this.rl) {
+      try { this.rl.close(); } catch { /* ignore */ }
+      this.rl = null;
+    }
+    if (this.child) {
+      try { this.child.kill(); } catch { /* ignore */ }
+      this.child = null;
+    }
+    this.readyPromise = null;
+    for (const entry of this.pending.values()) {
+      clearTimeout(entry.timer);
+      entry.resolve(null);
+    }
+    this.pending.clear();
+  }
+
+  _ensureWorker() {
+    if (this.closed || this.engine !== 'vision') {
+      return Promise.resolve(false);
+    }
+    if (this.readyPromise) return this.readyPromise;
+
+    this.readyPromise = new Promise((resolve) => {
+      let settled = false;
+      const finish = (ok, errMsg) => {
+        if (settled) return;
+        settled = true;
+        if (!ok) {
+          this.reason = errMsg || 'Vision OCR worker failed to initialize';
+          this._killChild();
+        }
+        resolve(ok);
+      };
+
+      let child;
+      try {
+        const args = [MACOS_WORKER_SCRIPT];
+        if (this.lang && this.lang !== 'auto') {
+          args.push('--lang', this.lang);
+        }
+        child = spawn('swift', args, { stdio: ['pipe', 'pipe', 'pipe'] });
+      } catch (err) {
+        finish(false, err?.message || String(err));
+        return;
+      }
+
+      this.child = child;
+      const startupTimer = setTimeout(() => {
+        finish(false, 'Vision OCR worker startup timeout');
+      }, 25000);
+      startupTimer.unref();
+
+      const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
+      this.rl = rl;
+
+      rl.on('line', (line) => {
+        if (!line.trim()) return;
+        let msg;
+        try {
+          msg = decodeMsg(line);
+        } catch {
+          return;
+        }
+
+        if (!settled && Object.prototype.hasOwnProperty.call(msg, 'ready')) {
+          clearTimeout(startupTimer);
+          if (Array.isArray(msg.available)) {
+            this.availableLanguages = msg.available;
+          }
+          if (msg.ready) {
+            this.activeLang = msg.lang || null;
+            finish(true);
+          } else {
+            finish(false, msg.error || 'Vision OCR unavailable');
+          }
+          return;
+        }
+
+        const entry = this.pending.get(msg.id);
+        if (entry) {
+          this.pending.delete(msg.id);
+          clearTimeout(entry.timer);
+          entry.resolve(msg.ok ? normalizeOcrText(msg.text || '') : null);
+        }
+      });
+
+      child.on('error', (err) => {
+        clearTimeout(startupTimer);
+        finish(false, err?.message || String(err));
+      });
+
+      child.on('exit', () => {
+        clearTimeout(startupTimer);
+        if (!settled) {
+          finish(false, 'Vision OCR worker exited unexpectedly');
+        } else {
+          this.child = null;
+          this.rl = null;
+          this.readyPromise = null;
+          for (const entry of this.pending.values()) {
+            clearTimeout(entry.timer);
+            entry.resolve(null);
+          }
+          this.pending.clear();
+        }
+      });
+    });
+
+    return this.readyPromise;
+  }
+
+  recognize(imagePath) {
+    const task = async () => {
+      if (this.closed) return null;
+      if (this.fallback) return this.fallback.recognize(imagePath);
+
+      const ok = await this._ensureWorker();
+      if (!ok || !this.child || !this.child.stdin.writable) {
+        const tess = await createTesseractOcr(this.lang);
+        this.fallback = tess;
+        this.engine = tess.engine;
+        this.activeLang = tess.activeLang;
+        this.reason = this.reason || tess.reason;
+        return tess.recognize(imagePath);
+      }
+
+      this._resetIdleTimer();
+      const id = this.nextId++;
+      const resolved = path.resolve(imagePath);
+
+      return new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          this._killChild();
+          resolve(null);
+        }, 30000);
+        timer.unref();
+
+        this.pending.set(id, { resolve, timer });
+        try {
+          this.child.stdin.write(encodeMsg({ id, path: resolved }) + '\n');
+        } catch {
+          clearTimeout(timer);
+          this.pending.delete(id);
+          resolve(null);
+        }
+      });
+    };
+
+    const next = this.queue.then(task, task);
+    this.queue = next.catch(() => null);
+    return next;
+  }
+
+  async close() {
+    this.closed = true;
+    this._killChild();
+    if (this.fallback) {
+      await this.fallback.close();
+    }
+  }
+}
+
 export async function createOcr({ lang = 'auto' } = {}) {
   if (process.platform === 'win32') {
     return new WindowsOcrClient(lang);
+  }
+  if (process.platform === 'darwin') {
+    try {
+      await execFileAsync('swift', ['--version'], { timeout: 3000 });
+      return new MacOsVisionOcrClient(lang);
+    } catch {
+      return createTesseractOcr(lang);
+    }
   }
   return createTesseractOcr(lang);
 }

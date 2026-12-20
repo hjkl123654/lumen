@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { extractTagsFromText, normalizeTag } from './tags.js';
 
 function escapeLike(term) {
   return term.replace(/[\\%_]/g, '\\$&');
@@ -62,7 +63,40 @@ export class Store {
         INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', old.id, old.text);
         INSERT INTO chunks_fts(rowid, text) VALUES (new.id, new.text);
       END;
+      CREATE TABLE IF NOT EXISTS document_tags(
+        doc_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        tag TEXT NOT NULL,
+        PRIMARY KEY (doc_id, tag)
+      );
+      CREATE INDEX IF NOT EXISTS idx_document_tags_tag ON document_tags(tag);
     `);
+    this._backfillTagsIfNeeded();
+  }
+
+  _backfillTagsIfNeeded() {
+    const done = this.db.prepare("SELECT value FROM meta WHERE key = 'tags_backfilled_v1'").get();
+    if (done) return;
+
+    const docs = this.db.prepare('SELECT id FROM documents').all();
+    const getChunks = this.db.prepare('SELECT text FROM chunks WHERE doc_id = ? ORDER BY ord ASC');
+    const insertTag = this.db.prepare('INSERT OR IGNORE INTO document_tags(doc_id, tag) VALUES (?, ?)');
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const d of docs) {
+        const chunks = getChunks.all(d.id);
+        if (chunks.length === 0) continue;
+        const tags = extractTagsFromText(chunks.map((c) => c.text).join('\n\n'));
+        for (const t of tags) {
+          insertTag.run(d.id, t);
+        }
+      }
+      this.db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES ('tags_backfilled_v1', '1')").run();
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
   }
 
   _bumpVersion() {
@@ -78,9 +112,13 @@ export class Store {
     return this.db.prepare('SELECT * FROM documents WHERE path = ?').get(resolved) || null;
   }
 
-  upsertDocument({ path: filePath, title, ext, size, mtime }, chunkTexts) {
+  upsertDocument({ path: filePath, title, ext, size, mtime }, chunkTexts, explicitTags = undefined) {
     const resolved = path.resolve(filePath);
     const now = Date.now();
+    const tags = Array.isArray(explicitTags)
+      ? [...new Set(explicitTags.map(normalizeTag).filter(Boolean))]
+      : extractTagsFromText(chunkTexts.join('\n\n'));
+
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const existing = this.db.prepare('SELECT id FROM documents WHERE path = ?').get(resolved);
@@ -91,6 +129,7 @@ export class Store {
           'UPDATE documents SET title = ?, ext = ?, size = ?, mtime = ?, indexed_at = ? WHERE id = ?'
         ).run(title, ext, size, mtime, now, docId);
         this.db.prepare('DELETE FROM chunks WHERE doc_id = ?').run(docId);
+        this.db.prepare('DELETE FROM document_tags WHERE doc_id = ?').run(docId);
       } else {
         const info = this.db.prepare(
           'INSERT INTO documents(path, title, ext, size, mtime, indexed_at) VALUES (?, ?, ?, ?, ?, ?)'
@@ -103,6 +142,15 @@ export class Store {
       );
       for (let i = 0; i < chunkTexts.length; i++) {
         insertChunk.run(docId, i, chunkTexts[i]);
+      }
+
+      if (tags.length > 0) {
+        const insertTag = this.db.prepare(
+          'INSERT OR IGNORE INTO document_tags(doc_id, tag) VALUES (?, ?)'
+        );
+        for (const t of tags) {
+          insertTag.run(docId, t);
+        }
       }
       this.db.exec('COMMIT');
       this._bumpVersion();
@@ -170,6 +218,50 @@ export class Store {
     const chunks = this.db.prepare('SELECT COUNT(*) AS c FROM chunks').get().c;
     const embedded = this.db.prepare('SELECT COUNT(*) AS c FROM chunks WHERE embedding IS NOT NULL').get().c;
     return { docs, chunks, embedded };
+  }
+
+  listTags({ limit = 50 } = {}) {
+    const lim = Number.isInteger(Number(limit)) ? Math.max(1, Math.min(100, Number(limit))) : 50;
+    return this.db.prepare(`
+      SELECT tag, COUNT(*) AS count
+      FROM document_tags
+      GROUP BY tag
+      ORDER BY count DESC, tag ASC
+      LIMIT ?
+    `).all(lim);
+  }
+
+  getDocTags(docId) {
+    const rows = this.db
+      .prepare('SELECT tag FROM document_tags WHERE doc_id = ? ORDER BY tag ASC')
+      .all(Number(docId));
+    return rows.map((r) => r.tag);
+  }
+
+  getTagsByDocIds(docIds) {
+    const map = new Map();
+    if (!docIds || docIds.length === 0) return map;
+    const placeholders = docIds.map(() => '?').join(',');
+    const rows = this.db.prepare(`
+      SELECT doc_id AS docId, tag
+      FROM document_tags
+      WHERE doc_id IN (${placeholders})
+      ORDER BY tag ASC
+    `).all(...docIds);
+    for (const r of rows) {
+      if (!map.has(r.docId)) map.set(r.docId, []);
+      map.get(r.docId).push(r.tag);
+    }
+    return map;
+  }
+
+  getDocIdsByTag(tag) {
+    const norm = normalizeTag(tag);
+    if (!norm) return new Set();
+    const rows = this.db
+      .prepare('SELECT doc_id AS docId FROM document_tags WHERE tag = ?')
+      .all(norm);
+    return new Set(rows.map((r) => r.docId));
   }
 
   chunksMissingEmbedding(limit = 64) {

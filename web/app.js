@@ -55,9 +55,22 @@
   const previewCopyBtn = document.getElementById('previewCopyBtn');
   const previewDeleteBtn = document.getElementById('previewDeleteBtn');
   const previewMarkdown = document.getElementById('previewMarkdown');
+  const previewEditBtn = document.getElementById('previewEditBtn');
+  const previewSaveEditBtn = document.getElementById('previewSaveEditBtn');
+  const previewCancelEditBtn = document.getElementById('previewCancelEditBtn');
+  const previewEditor = document.getElementById('previewEditor');
   const previewBackBtn = document.getElementById('previewBackBtn');
   const previewRelatedSection = document.getElementById('previewRelatedSection');
   const previewRelatedList = document.getElementById('previewRelatedList');
+  const tagCloudSection = document.getElementById('tagCloudSection');
+  const tagCloudList = document.getElementById('tagCloudList');
+  const graphBtn = document.getElementById('graphBtn');
+  const graphModal = document.getElementById('graphModal');
+  const graphCloseBtn = document.getElementById('graphCloseBtn');
+  const graphStatsBadge = document.getElementById('graphStatsBadge');
+  const graphCanvas = document.getElementById('graphCanvas');
+  const graphEmpty = document.getElementById('graphEmpty');
+  const graphTooltip = document.getElementById('graphTooltip');
   const langSelect = document.getElementById('langSelect');
   const ocrLangSelect = document.getElementById('ocrLangSelect');
   const sinceSelect = document.getElementById('sinceSelect');
@@ -146,6 +159,15 @@
     relatedMemories: 'Related Memories',
     back: 'Back',
     similarityMatch: '{pct}% match',
+    graph: 'Graph',
+    graphTitle: 'Memory Graph',
+    graphEmpty: 'No memories to visualize yet.',
+    graphHint: 'Drag nodes · Scroll to zoom · Click a node to preview',
+    graphStats: '{nodes} nodes · {edges} links',
+    tagsHeading: 'Tags',
+    edit: 'Edit',
+    cancel: 'Cancel',
+    savedChanges: 'Saved',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -159,6 +181,7 @@
   let previewHistory = [];
   let previewRequestSeq = 0;
   let previewRenderMode = 'rendered';
+  let previewEditing = false;
   let deleteArmed = false;
   let searchTimer = null;
   let lastStatusData = null;
@@ -638,6 +661,24 @@
       appendHighlightedSnippet(snippet, item.snippet || '', item.terms || []);
 
       body.append(top, pathRow, snippet);
+      if (Array.isArray(item.tags) && item.tags.length > 0) {
+        const tagRow = document.createElement('div');
+        tagRow.className = 'result-tags';
+        for (const tag of item.tags.slice(0, 6)) {
+          const tb = document.createElement('button');
+          tb.type = 'button';
+          tb.className = 'mini-tag';
+          tb.textContent = `#${tag}`;
+          tb.addEventListener('click', (e) => {
+            e.stopPropagation();
+            searchInput.value = `tag:${tag}`;
+            runSearch();
+            searchInput.focus();
+          });
+          tagRow.appendChild(tb);
+        }
+        body.appendChild(tagRow);
+      }
       card.appendChild(body);
       card.addEventListener('click', () => openResult(item));
       card.addEventListener('mouseenter', () => {
@@ -800,11 +841,33 @@
     updatePreviewModeButton();
   }
 
+  function setPreviewEditing(active) {
+    previewEditing = Boolean(active);
+    previewEditor.classList.toggle('hidden', !previewEditing);
+    previewSaveEditBtn.classList.toggle('hidden', !previewEditing);
+    previewCancelEditBtn.classList.toggle('hidden', !previewEditing);
+    previewEditBtn.classList.toggle('hidden', previewEditing || !previewDoc?.canEdit);
+    previewModeBtn.classList.toggle('hidden', previewEditing || !previewDoc || !isMarkdownDoc(previewDoc));
+    if (previewEditing) {
+      previewEditor.value = previewDoc?.text || '';
+      previewMarkdown.classList.add('hidden');
+      previewText.classList.add('hidden');
+      previewEditor.focus();
+    } else {
+      renderPreviewContent();
+    }
+  }
+
   function closePreview() {
     previewModal.classList.add('hidden');
     previewDoc = null;
     previewHistory = [];
     previewRequestSeq++;
+    previewEditing = false;
+    previewEditor.classList.add('hidden');
+    previewSaveEditBtn.classList.add('hidden');
+    previewCancelEditBtn.classList.add('hidden');
+    previewEditBtn.classList.add('hidden');
     previewBackBtn.classList.add('hidden');
     previewRelatedSection.classList.add('hidden');
     previewRelatedList.replaceChildren();
@@ -869,6 +932,11 @@
     previewDeleteBtn.classList.remove('confirming');
     previewDeleteBtn.classList.add('hidden');
     previewDeleteBtn.textContent = t('delete');
+    previewEditing = false;
+    previewEditor.classList.add('hidden');
+    previewSaveEditBtn.classList.add('hidden');
+    previewCancelEditBtn.classList.add('hidden');
+    previewEditBtn.classList.add('hidden');
     previewModeBtn.classList.add('hidden');
     previewMarkdown.classList.add('hidden');
     previewMarkdown.replaceChildren();
@@ -896,6 +964,7 @@
       previewSourceBadge.textContent = doc.source || 'file';
       previewPath.textContent = doc.path || '';
       previewDeleteBtn.classList.toggle('hidden', !doc.canDelete);
+      previewEditBtn.classList.toggle('hidden', !doc.canEdit);
       if (doc.isImage) {
         previewImage.src = `/api/thumb?docId=${encodeURIComponent(doc.docId)}`;
         previewImage.classList.remove('hidden');
@@ -910,6 +979,294 @@
       previewTitle.textContent = t('previewUnavailable');
       previewText.textContent = err?.message || String(err);
     }
+  }
+
+  async function loadTagCloud() {
+    try {
+      const data = await fetch('/api/tags?limit=18').then((r) => r.json());
+      const items = data.tags || [];
+      tagCloudList.replaceChildren();
+      if (items.length === 0) {
+        tagCloudSection.classList.add('hidden');
+        return;
+      }
+      tagCloudSection.classList.remove('hidden');
+      for (const item of items) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'tag-chip';
+        const label = document.createElement('span');
+        label.textContent = `#${item.tag}`;
+        const count = document.createElement('span');
+        count.className = 'tag-chip-count';
+        count.textContent = String(item.count);
+        chip.append(label, count);
+        chip.addEventListener('click', () => {
+          searchInput.value = `tag:${item.tag}`;
+          runSearch();
+          searchInput.focus();
+        });
+        tagCloudList.appendChild(chip);
+      }
+    } catch {
+      tagCloudSection.classList.add('hidden');
+    }
+  }
+
+  // ---------------- Interactive Knowledge Graph ----------------
+  const GRAPH_COLORS = {
+    note: '#22D3EE',
+    clip: '#F472B6',
+    file: '#8B5CF6',
+    screenshot: '#FBBF24',
+    clipboard: '#4ADE80',
+    plugin: '#FB923C',
+  };
+
+  let graphState = null;
+  let graphRaf = null;
+
+  function stopGraphLoop() {
+    if (graphRaf) {
+      cancelAnimationFrame(graphRaf);
+      graphRaf = null;
+    }
+  }
+
+  function closeGraph() {
+    stopGraphLoop();
+    graphModal.classList.add('hidden');
+    graphTooltip.classList.add('hidden');
+  }
+
+  function resizeGraphCanvas() {
+    const rect = graphCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    graphCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    graphCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    return { w: rect.width, h: rect.height, dpr };
+  }
+
+  function graphScreenToWorld(sx, sy) {
+    return {
+      x: (sx - graphState.panX) / graphState.zoom,
+      y: (sy - graphState.panY) / graphState.zoom,
+    };
+  }
+
+  function pickGraphNode(sx, sy) {
+    if (!graphState) return null;
+    const { x, y } = graphScreenToWorld(sx, sy);
+    let best = null;
+    let bestDist = 14 / graphState.zoom;
+    for (const n of graphState.nodes) {
+      const d = Math.hypot(n.x - x, n.y - y);
+      if (d < bestDist + n.r) {
+        bestDist = d;
+        best = n;
+      }
+    }
+    return best;
+  }
+
+  function stepGraphPhysics() {
+    if (!graphState || graphState.nodes.length === 0) return;
+    const nodes = graphState.nodes;
+    const edges = graphState.edges;
+    const nodeById = graphState.nodeById;
+    const nLen = nodes.length;
+
+    for (let i = 0; i < nLen; i++) {
+      const a = nodes[i];
+      a.vx += -a.x * 0.0025;
+      a.vy += -a.y * 0.0025;
+      for (let j = i + 1; j < nLen; j++) {
+        const b = nodes[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const distSq = dx * dx + dy * dy + 16;
+        if (distSq > 90000) continue;
+        const dist = Math.sqrt(distSq);
+        const force = 520 / distSq;
+        const fx = (dx / dist) * force;
+        const fy = (dy / dist) * force;
+        a.vx -= fx;
+        a.vy -= fy;
+        b.vx += fx;
+        b.vy += fy;
+      }
+    }
+
+    for (const e of edges) {
+      const a = nodeById.get(e.source);
+      const b = nodeById.get(e.target);
+      if (!a || !b) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      const targetLen = e.type === 'wikilink' ? 88 : e.type === 'tag' ? 110 : 128;
+      const k = e.type === 'wikilink' ? 0.025 : 0.014;
+      const force = (dist - targetLen) * k;
+      const fx = (dx / dist) * force;
+      const fy = (dy / dist) * force;
+      a.vx += fx;
+      a.vy += fy;
+      b.vx -= fx;
+      b.vy -= fy;
+    }
+
+    for (const n of nodes) {
+      if (graphState.dragNode === n) {
+        n.vx = 0;
+        n.vy = 0;
+        continue;
+      }
+      n.vx *= 0.84;
+      n.vy *= 0.84;
+      n.x += Math.max(-8, Math.min(8, n.vx));
+      n.y += Math.max(-8, Math.min(8, n.vy));
+    }
+  }
+
+  function renderGraphFrame() {
+    if (!graphState || graphModal.classList.contains('hidden')) return;
+    stepGraphPhysics();
+
+    const { w, h, dpr } = graphState.dims;
+    const ctx = graphCanvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.translate(graphState.panX, graphState.panY);
+    ctx.scale(graphState.zoom, graphState.zoom);
+
+    const hovered = graphState.hoverNode;
+    const neighborIds = new Set();
+    if (hovered) {
+      neighborIds.add(hovered.id);
+      for (const e of graphState.edges) {
+        if (e.source === hovered.id) neighborIds.add(e.target);
+        if (e.target === hovered.id) neighborIds.add(e.source);
+      }
+    }
+
+    for (const e of graphState.edges) {
+      const a = graphState.nodeById.get(e.source);
+      const b = graphState.nodeById.get(e.target);
+      if (!a || !b) continue;
+      const active = hovered && (e.source === hovered.id || e.target === hovered.id);
+      ctx.globalAlpha = hovered ? (active ? 0.92 : 0.08) : (e.type === 'wikilink' ? 0.65 : e.type === 'tag' ? 0.45 : 0.28);
+      ctx.strokeStyle = e.type === 'wikilink' ? '#22D3EE' : e.type === 'tag' ? '#F472B6' : '#94A3B8';
+      ctx.lineWidth = (active ? 2 : 1.1) / graphState.zoom;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+
+    ctx.font = `${Math.max(10, 11 / graphState.zoom)}px Inter, system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    for (const n of graphState.nodes) {
+      const active = !hovered || neighborIds.has(n.id);
+      ctx.globalAlpha = active ? 1 : 0.2;
+      const col = GRAPH_COLORS[n.source] || '#8B5CF6';
+
+      if (hovered === n) {
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + 6, 0, Math.PI * 2);
+        ctx.fillStyle = `${col}33`;
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.lineWidth = 1.5 / graphState.zoom;
+      ctx.strokeStyle = '#0B0B1A';
+      ctx.stroke();
+
+      if (graphState.zoom >= 0.72 || hovered === n || (hovered && neighborIds.has(n.id))) {
+        const label = n.title.length > 22 ? `${n.title.slice(0, 22)}…` : n.title;
+        ctx.fillStyle = active ? '#E2E8F0' : '#64748B';
+        ctx.fillText(label, n.x + n.r + 5, n.y);
+      }
+    }
+
+    ctx.restore();
+    graphRaf = requestAnimationFrame(renderGraphFrame);
+  }
+
+  async function openGraph() {
+    graphModal.classList.remove('hidden');
+    graphEmpty.classList.add('hidden');
+    graphTooltip.classList.add('hidden');
+    graphStatsBadge.textContent = t('loading');
+
+    const dims = resizeGraphCanvas();
+    let payload = { nodes: [], edges: [], stats: { nodeCount: 0, edgeCount: 0 } };
+    try {
+      payload = await fetch('/api/graph?maxNodes=80').then((r) => r.json());
+    } catch {
+      payload = { nodes: [], edges: [], stats: { nodeCount: 0, edgeCount: 0 } };
+    }
+
+    const rawNodes = payload.nodes || [];
+    const rawEdges = payload.edges || [];
+    graphStatsBadge.textContent = t('graphStats', {
+      nodes: rawNodes.length,
+      edges: rawEdges.length,
+    });
+
+    if (rawNodes.length === 0) {
+      graphEmpty.classList.remove('hidden');
+      stopGraphLoop();
+      const ctx = graphCanvas.getContext('2d');
+      ctx.setTransform(dims.dpr, 0, 0, dims.dpr, 0, 0);
+      ctx.clearRect(0, 0, dims.w, dims.h);
+      return;
+    }
+
+    const degree = new Map();
+    for (const e of rawEdges) {
+      degree.set(e.source, (degree.get(e.source) || 0) + 1);
+      degree.set(e.target, (degree.get(e.target) || 0) + 1);
+    }
+
+    const radius = Math.min(dims.w, dims.h) * 0.3;
+    const nodes = rawNodes.map((n, idx) => {
+      const angle = (idx / rawNodes.length) * Math.PI * 2;
+      const deg = degree.get(n.id) || 0;
+      return {
+        ...n,
+        x: Math.cos(angle) * radius * (0.65 + (idx % 3) * 0.16),
+        y: Math.sin(angle) * radius * (0.65 + (idx % 3) * 0.16),
+        vx: 0,
+        vy: 0,
+        r: Math.min(12, 5.5 + Math.sqrt(deg) * 1.4),
+      };
+    });
+
+    const nodeById = new Map(nodes.map((n) => [n.id, n]));
+    graphState = {
+      nodes,
+      edges: rawEdges,
+      nodeById,
+      dims,
+      panX: dims.w / 2,
+      panY: dims.h / 2,
+      zoom: 1,
+      hoverNode: null,
+      dragNode: null,
+      panning: false,
+      moved: false,
+      lastX: 0,
+      lastY: 0,
+    };
+
+    stopGraphLoop();
+    graphRaf = requestAnimationFrame(renderGraphFrame);
   }
 
   async function loadRecentMemories() {
@@ -1230,10 +1587,20 @@
   });
 
   document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && previewEditing) {
+      e.preventDefault();
+      previewSaveEditBtn.click();
+      return;
+    }
     if (e.key === 'Escape') {
       if (!previewModal.classList.contains('hidden')) {
         e.preventDefault();
         closePreview();
+        return;
+      }
+      if (!graphModal.classList.contains('hidden')) {
+        e.preventDefault();
+        closeGraph();
         return;
       }
       if (document.activeElement === searchInput && searchInput.value) {
@@ -1312,6 +1679,7 @@
       noteStatus.textContent = 'Saved & indexed';
       setTimeout(() => { noteStatus.textContent = ''; }, 2500);
       await refreshStatus();
+      loadTagCloud();
       if (searchInput.value.trim()) runSearch();
     } catch (err) {
       noteStatus.textContent = err.message;
@@ -1425,6 +1793,128 @@
     previewRenderMode = previewRenderMode === 'rendered' ? 'raw' : 'rendered';
     renderPreviewContent();
   });
+  previewEditBtn.addEventListener('click', () => setPreviewEditing(true));
+  previewCancelEditBtn.addEventListener('click', () => setPreviewEditing(false));
+  previewSaveEditBtn.addEventListener('click', async () => {
+    if (!previewDoc?.canEdit) return;
+    const text = previewEditor.value;
+    if (!text.trim()) return;
+    previewSaveEditBtn.disabled = true;
+    try {
+      const updated = await apiJson(`/api/doc?docId=${encodeURIComponent(previewDoc.docId)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ text }),
+      });
+      previewDoc = updated;
+      previewTitle.textContent = updated.title || t('untitled');
+      setPreviewEditing(false);
+      previewEditBtn.textContent = t('savedChanges');
+      setTimeout(() => { previewEditBtn.textContent = t('edit'); }, 1400);
+      await refreshStatus();
+      loadTagCloud();
+      if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
+    } catch (err) {
+      previewTitle.textContent = err.message;
+    } finally {
+      previewSaveEditBtn.disabled = false;
+    }
+  });
+
+  graphBtn.addEventListener('click', openGraph);
+  graphCloseBtn.addEventListener('click', closeGraph);
+  graphModal.addEventListener('click', (e) => {
+    if (e.target === graphModal) closeGraph();
+  });
+
+  graphCanvas.addEventListener('mousedown', (e) => {
+    if (!graphState) return;
+    const rect = graphCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    graphState.moved = false;
+    graphState.lastX = sx;
+    graphState.lastY = sy;
+    const hit = pickGraphNode(sx, sy);
+    if (hit) {
+      graphState.dragNode = hit;
+    } else {
+      graphState.panning = true;
+    }
+    graphCanvas.classList.add('dragging');
+  });
+
+  graphCanvas.addEventListener('mousemove', (e) => {
+    if (!graphState) return;
+    const rect = graphCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const dx = sx - graphState.lastX;
+    const dy = sy - graphState.lastY;
+    if (Math.abs(dx) > 2 || Math.abs(dy) > 2) graphState.moved = true;
+
+    if (graphState.dragNode) {
+      const world = graphScreenToWorld(sx, sy);
+      graphState.dragNode.x = world.x;
+      graphState.dragNode.y = world.y;
+    } else if (graphState.panning) {
+      graphState.panX += dx;
+      graphState.panY += dy;
+    } else {
+      const hit = pickGraphNode(sx, sy);
+      graphState.hoverNode = hit;
+      if (hit) {
+        const tagLine = hit.tags?.length ? `\n${hit.tags.slice(0, 5).map((x) => `#${x}`).join(' ')}` : '';
+        graphTooltip.textContent = `${hit.title}\n[${hit.source}]${tagLine}`;
+        graphTooltip.style.left = `${Math.min(rect.width - 230, sx + 14)}px`;
+        graphTooltip.style.top = `${Math.max(8, sy - 10)}px`;
+        graphTooltip.classList.remove('hidden');
+        graphCanvas.style.cursor = 'pointer';
+      } else {
+        graphTooltip.classList.add('hidden');
+        graphCanvas.style.cursor = 'grab';
+      }
+    }
+    graphState.lastX = sx;
+    graphState.lastY = sy;
+  });
+
+  const endGraphDrag = () => {
+    if (!graphState) return;
+    const clicked = graphState.dragNode;
+    const wasMoved = graphState.moved;
+    graphState.dragNode = null;
+    graphState.panning = false;
+    graphCanvas.classList.remove('dragging');
+    if (clicked && !wasMoved) {
+      closeGraph();
+      openPreview(clicked.id);
+    }
+  };
+
+  graphCanvas.addEventListener('mouseup', endGraphDrag);
+  graphCanvas.addEventListener('mouseleave', () => {
+    if (graphState) {
+      graphState.dragNode = null;
+      graphState.panning = false;
+      graphState.hoverNode = null;
+      graphTooltip.classList.add('hidden');
+      graphCanvas.classList.remove('dragging');
+    }
+  });
+
+  graphCanvas.addEventListener('wheel', (e) => {
+    if (!graphState) return;
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    const nextZoom = Math.max(0.35, Math.min(3, graphState.zoom * factor));
+    const rect = graphCanvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    graphState.panX = sx - (sx - graphState.panX) * (nextZoom / graphState.zoom);
+    graphState.panY = sy - (sy - graphState.panY) * (nextZoom / graphState.zoom);
+    graphState.zoom = nextZoom;
+  }, { passive: false });
   previewCopyBtn.addEventListener('click', async () => {
     if (!previewDoc?.text) return;
     try {
@@ -1451,6 +1941,7 @@
       });
       closePreview();
       await refreshStatus();
+      loadTagCloud();
       if (searchInput.value.trim()) runSearch();
       else loadRecentMemories();
     } catch (err) {
@@ -1462,6 +1953,7 @@
     runSplash();
     refreshStatus();
     refreshLlmStatus();
+    loadTagCloud();
     loadRecentMemories();
   });
 })();

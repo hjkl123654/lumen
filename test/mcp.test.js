@@ -67,6 +67,7 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
       'add_note',
       'get_memory',
       'list_recent_memories',
+      'list_tags',
       'memory_status',
       'related_memories',
       'search_memory',
@@ -130,17 +131,28 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
     const recentData = JSON.parse(recentRes.result.content[0].text);
     assert.equal(recentData.results.length, 2);
 
-    // 6. add_note
+    // 6. add_note (with #mcptag)
     const addRes = await handle({
       jsonrpc: '2.0',
       id: 9,
       method: 'tools/call',
-      params: { name: 'add_note', arguments: { text: '# MCP Note\n\nSaved directly from MCP tool.' } },
+      params: { name: 'add_note', arguments: { text: '# MCP Note\n\nSaved directly from MCP tool with #mcptag.' } },
     });
     assert.equal(addRes.result.isError, false);
     const addData = JSON.parse(addRes.result.content[0].text);
     assert.ok(addData.docId > 0);
     assert.equal(store.stats().docs, 3);
+
+    // 7. list_tags
+    const tagsRes = await handle({
+      jsonrpc: '2.0',
+      id: 95,
+      method: 'tools/call',
+      params: { name: 'list_tags', arguments: { limit: 10 } },
+    });
+    assert.equal(tagsRes.result.isError, false);
+    const tagsData = JSON.parse(tagsRes.result.content[0].text);
+    assert.ok(tagsData.tags.some((t) => t.tag === 'mcptag'));
 
     // resources/list & resources/read
     const resList = await handle({ jsonrpc: '2.0', id: 10, method: 'resources/list' });
@@ -218,7 +230,7 @@ test('lumen mcp stdio subprocess emits strictly valid JSON-RPC on stdout', async
     assert.equal(parsed[0].id, 1);
     assert.equal(parsed[0].result.serverInfo.name, 'lumen');
     assert.equal(parsed[1].id, 2);
-    assert.equal(parsed[1].result.tools.length, 6);
+    assert.equal(parsed[1].result.tools.length, 7);
     assert.equal(parsed[2].id, 3);
     assert.equal(parsed[2].result.isError, false);
   } finally {

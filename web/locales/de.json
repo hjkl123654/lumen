@@ -79,5 +79,14 @@
   "relatedMemories": "Verwandte Erinnerungen",
   "back": "Zurück",
   "similarityMatch": "{pct}% Übereinstimmung",
-  "filterClips": "Web-Clips"
+  "filterClips": "Web-Clips",
+  "graph": "Graph",
+  "graphTitle": "Wissensgraph",
+  "graphEmpty": "Noch keine Erinnerungen zum Visualisieren.",
+  "graphHint": "Knoten ziehen · Scrollen zum Zoomen · Klick für Vorschau",
+  "graphStats": "{nodes} Knoten · {edges} Verbindungen",
+  "tagsHeading": "Tags",
+  "edit": "Bearbeiten",
+  "cancel": "Abbrechen",
+  "savedChanges": "Gespeichert"
 }

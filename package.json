@@ -1,6 +1,6 @@
 {
   "name": "lumen-ai",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Your local-first AI second brain — private, offline, instant.",
   "type": "module",
   "bin": {
@@ -30,6 +30,7 @@
     "extension/",
     "brand/",
     "scripts/ocr-worker.ps1",
+    "scripts/ocr-worker.swift",
     "scripts/clipboard-worker.ps1",
     "scripts/demo.js",
     "splash/",

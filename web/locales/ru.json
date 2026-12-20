@@ -79,5 +79,14 @@
   "relatedMemories": "Связанные записи",
   "back": "Назад",
   "similarityMatch": "совпадение {pct}%",
-  "filterClips": "Веб-вырезки"
+  "filterClips": "Веб-вырезки",
+  "graph": "Граф",
+  "graphTitle": "Граф памяти",
+  "graphEmpty": "Пока нет записей для визуализации.",
+  "graphHint": "Перетаскивайте узлы · Колёсико для масштаба · Клик для просмотра",
+  "graphStats": "{nodes} узлов · {edges} связей",
+  "tagsHeading": "Теги",
+  "edit": "Изменить",
+  "cancel": "Отмена",
+  "savedChanges": "Сохранено"
 }

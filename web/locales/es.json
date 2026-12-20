@@ -79,5 +79,14 @@
   "relatedMemories": "Recuerdos relacionados",
   "back": "Atrás",
   "similarityMatch": "{pct}% de coincidencia",
-  "filterClips": "Recortes"
+  "filterClips": "Recortes",
+  "graph": "Grafo",
+  "graphTitle": "Grafo de memoria",
+  "graphEmpty": "Aún no hay recuerdos para visualizar.",
+  "graphHint": "Arrastra nodos · Rueda para zoom · Clic para vista previa",
+  "graphStats": "{nodes} nodos · {edges} enlaces",
+  "tagsHeading": "Etiquetas",
+  "edit": "Editar",
+  "cancel": "Cancelar",
+  "savedChanges": "Guardado"
 }

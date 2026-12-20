@@ -6,6 +6,7 @@ import { pathKey } from './config.js';
 import { readIndexedDocument } from './doc-reader.js';
 import { findRelatedDocuments } from './related.js';
 import { hybridSearch, parseSince } from './search.js';
+import { normalizeTag } from './tags.js';
 
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
 const VALID_SOURCES = new Set(['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin']);
@@ -54,6 +55,7 @@ const TOOL_DEFINITIONS = [
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum number of results (default 10).' },
         source: { type: 'string', enum: ['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
         ext: { type: 'string', description: 'Filter by file extension (e.g. ".md" or "md").' },
+        tag: { type: 'string', description: 'Filter by extracted tag (e.g. "ai" or "#privacy").' },
         since: { type: 'string', description: 'Filter by recency (e.g. "24h", "7d", "30d").' },
       },
       required: ['query'],
@@ -94,7 +96,19 @@ const TOOL_DEFINITIONS = [
         limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum number of memories (default 12).' },
         source: { type: 'string', enum: ['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
         ext: { type: 'string', description: 'Filter by file extension (e.g. ".md" or "md").' },
+        tag: { type: 'string', description: 'Filter by extracted tag (e.g. "ai" or "#privacy").' },
         since: { type: 'string', description: 'Filter by recency (e.g. "24h", "7d", "30d").' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'list_tags',
+    description: 'List extracted tags across indexed memories ordered by document frequency.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'integer', minimum: 1, maximum: 100, description: 'Maximum number of tags (default 50).' },
       },
       additionalProperties: false,
     },
@@ -156,7 +170,7 @@ export function createMcpHandler({
   pluginsDataDir = null,
   config = {},
   pluginState = null,
-  version = '0.4.0',
+  version = '0.6.0',
 }) {
   const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
 
@@ -168,6 +182,7 @@ export function createMcpHandler({
       const limit = Number.isInteger(limitRaw) ? Math.max(1, Math.min(50, limitRaw)) : 10;
       const source = args.source ? String(args.source).trim().toLowerCase() : null;
       const ext = args.ext ? String(args.ext).trim().toLowerCase() : null;
+      const tag = args.tag ? normalizeTag(String(args.tag)) || null : null;
       const sinceMs = args.since ? parseSince(String(args.since)) : null;
 
       return hybridSearch({
@@ -177,6 +192,7 @@ export function createMcpHandler({
         limit,
         source,
         ext,
+        tag,
         sinceMs,
         resolveSource,
       });
@@ -209,10 +225,15 @@ export function createMcpHandler({
       const limit = Number.isInteger(limitRaw) ? Math.max(1, Math.min(50, limitRaw)) : 12;
       const sourceParam = args.source ? String(args.source).trim().toLowerCase() : '';
       const extParam = args.ext ? String(args.ext).trim().toLowerCase() : null;
+      const tagParam = args.tag ? normalizeTag(String(args.tag)) || null : null;
       const sinceMs = args.since ? parseSince(String(args.since)) : null;
 
-      const fetchLimit = sourceParam && VALID_SOURCES.has(sourceParam) ? Math.min(50, limit * 3) : limit;
-      let rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam }).map((row) => {
+      const fetchLimit = tagParam
+        ? Math.min(200, limit * 5)
+        : (sourceParam && VALID_SOURCES.has(sourceParam) ? Math.min(50, limit * 3) : limit);
+      const rawRows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam });
+      const tagDocIds = tagParam ? store.getDocIdsByTag(tagParam) : null;
+      let rows = (tagDocIds ? rawRows.filter((r) => tagDocIds.has(r.docId)) : rawRows).map((row) => {
         const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
         return {
           docId: row.docId,
@@ -228,7 +249,16 @@ export function createMcpHandler({
       if (sourceParam && VALID_SOURCES.has(sourceParam)) {
         rows = rows.filter((r) => r.source === sourceParam);
       }
-      return { results: rows.slice(0, limit) };
+      const sliced = rows.slice(0, limit);
+      const tagsMap = store.getTagsByDocIds(sliced.map((r) => r.docId));
+      for (const item of sliced) item.tags = tagsMap.get(item.docId) || [];
+      return { results: sliced };
+    }
+
+    if (name === 'list_tags') {
+      const limitRaw = args.limit === undefined ? 50 : Number(args.limit);
+      const limit = Number.isInteger(limitRaw) ? Math.max(1, Math.min(100, limitRaw)) : 50;
+      return { tags: store.listTags({ limit }) };
     }
 
     if (name === 'add_note') {

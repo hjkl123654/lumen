@@ -1,3 +1,5 @@
+import { normalizeTag } from './tags.js';
+
 const RRF_K = 60;
 const VALID_SOURCES = new Set(['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin']);
 
@@ -20,6 +22,7 @@ export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
   let ext = null;
   let sinceMs = null;
   let sinceRaw = null;
+  let tag = null;
 
   for (const tok of tokens) {
     const m = tok.match(/^([a-zA-Z]+):(.+)$/);
@@ -34,6 +37,13 @@ export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
         const lower = val.toLowerCase();
         ext = lower.startsWith('.') ? lower : `.${lower}`;
         continue;
+      }
+      if (key === 'tag' && val) {
+        const normTag = normalizeTag(val);
+        if (normTag) {
+          tag = normTag;
+          continue;
+        }
       }
       if (key === 'since' || key === 'after') {
         const parsedMs = parseSince(val, nowMs);
@@ -53,6 +63,7 @@ export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
     ext,
     sinceMs,
     sinceRaw,
+    tag,
   };
 }
 
@@ -122,6 +133,7 @@ export async function hybridSearch({
   ext = null,
   sinceMs = null,
   source = null,
+  tag = null,
   resolveSource = null,
 }) {
   const t0 = performance.now();
@@ -134,11 +146,16 @@ export async function hybridSearch({
   const normSource = source && VALID_SOURCES.has(String(source).trim().toLowerCase())
     ? String(source).trim().toLowerCase()
     : parsed.source;
+  const normTag = normalizeTag(tag) || parsed.tag || null;
+  const tagDocIds = normTag && typeof store.getDocIdsByTag === 'function'
+    ? store.getDocIdsByTag(normTag)
+    : null;
 
   const filters = {
     source: normSource,
     ext: normExt,
     since: effectiveSinceRaw,
+    tag: normTag,
   };
 
   const vecCache = store.getVectorCache();
@@ -149,7 +166,7 @@ export async function hybridSearch({
     vecCache.ids.length > 0
   );
 
-  const hasFilters = Boolean(normSource || normExt || Number.isFinite(effectiveSinceMs));
+  const hasFilters = Boolean(normSource || normExt || normTag || Number.isFinite(effectiveSinceMs));
 
   if (!parsed.text) {
     if (!hasFilters) {
@@ -161,13 +178,18 @@ export async function hybridSearch({
       };
     }
 
-    const fetchLimit = normSource && resolveSource ? Math.min(50, limit * 3) : limit;
+    const fetchLimit = normTag
+      ? Math.min(200, limit * 5)
+      : (normSource && resolveSource ? Math.min(50, limit * 3) : limit);
     const recentRows = store.listRecent({
       limit: fetchLimit,
       sinceMs: effectiveSinceMs,
       ext: normExt,
     });
-    let mapped = recentRows.map((row) => {
+    let filteredRows = tagDocIds
+      ? recentRows.filter((r) => tagDocIds.has(r.docId))
+      : recentRows;
+    let mapped = filteredRows.map((row) => {
       const item = {
         docId: row.docId,
         path: row.path,
@@ -192,6 +214,13 @@ export async function hybridSearch({
       mapped = mapped.filter((r) => r.source === normSource).slice(0, limit);
     } else {
       mapped = mapped.slice(0, limit);
+    }
+
+    if (mapped.length > 0 && typeof store.getTagsByDocIds === 'function') {
+      const tagsMap = store.getTagsByDocIds(mapped.map((r) => r.docId));
+      for (const item of mapped) {
+        item.tags = tagsMap.get(item.docId) || [];
+      }
     }
 
     return {
@@ -283,8 +312,14 @@ export async function hybridSearch({
   if (normSource && resolveSource) {
     sorted = sorted.filter(({ row }) => resolveSource(row.path, row.ext) === normSource);
   }
+  if (tagDocIds) {
+    sorted = sorted.filter(({ row }) => tagDocIds.has(row.docId));
+  }
 
   sorted = sorted.slice(0, limit);
+  const tagsMap = sorted.length > 0 && typeof store.getTagsByDocIds === 'function'
+    ? store.getTagsByDocIds(sorted.map(({ row }) => row.docId))
+    : new Map();
 
   const results = sorted.map(({ row, score, matchedBy, similarity }) => {
     const item = {
@@ -297,6 +332,7 @@ export async function hybridSearch({
       matchedBy: [...matchedBy],
       snippet: makeSnippet(row.text, terms),
       terms,
+      tags: tagsMap.get(row.docId) || [],
     };
     if (similarity !== null) {
       item.similarity = similarity;

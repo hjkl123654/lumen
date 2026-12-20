@@ -30,7 +30,10 @@
 - **📸 多语种 OCR 配置**：支持通过 Web UI 或 CLI `--lang` 参数指定截图识别语种（Windows WinRT OCR / Tesseract 自动映射，兼容日文假名字间空格清理）。
 - **🌐 浏览器网页剪藏扩展（`extension/`，Manifest V3）**：支持 Chrome / Edge / Brave / Arc，一键将网页正文（自动转纯净 Markdown）、划词选区或书签保存到本地 `~/.lumen/clips/`（支持 `Alt+Shift+L` 快捷键与右键菜单，严格仅限本机回环地址）。
 - **🔌 标准 stdio MCP Server（`lumen mcp`）**：零依赖 JSON-RPC 2.0 MCP 服务，可将 Claude Desktop、Cursor 或 Antigravity 直连你的本地第二大脑，提供 6 个工具（`search_memory`、`get_memory`、`related_memories`、`list_recent_memories`、`add_note`、`memory_status`）和 `lumen://doc/<id>` 资源。
-- **🕸️ 相关记忆推荐（Related Memories）**：基于文档向量质心相似度（无向量时自动降级关键词匹配），通过 `GET /api/related`、`lumen related <docId>` 及预览弹窗底部卡片与返回栈联动。
+- **🕸️ 交互式知识图谱与相关记忆**：基于 HTML5 Canvas 的力导向图谱（聚合 `[[双链]]`、共享 `#标签` 与语义质心相似度），支持拖拽/缩放/悬停高亮/点击预览；同时保留 `GET /api/related` 与 `lumen related <docId>`。
+- **🏷️ 自动标签索引（`tag:`）与内置编辑器**：自动提取 YAML frontmatter 与行内 `#tag`（支持中文，自动过滤代码块/标题/色号/URL 片段），提供首页标签云、`GET /api/tags`、`lumen tags`、MCP 第 7 个工具 `list_tags` 以及内置笔记/剪藏的在线编辑（`PUT /api/doc` + `Ctrl/Cmd+S`）。
+- **📦 便携导出（`lumen export`）**：一键导出内置记忆（或 `--all` 全量）为标准 `lumen-export-v1` JSON 备份。
+- **📸 原生多平台 OCR（可选）**：Windows WinRT (`Windows.Media.Ocr`)、macOS 原生 Vision (`scripts/ocr-worker.swift`) 与 `tesseract` 降级。
 - **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas` 和浏览器书签 HTML 示例）。
 - **🖥️ 零必选依赖核心 + 可选 Electron 桌面壳**：核心 CLI/Web 服务零必选依赖；[`desktop/`](desktop/README.md) 提供独立可选的桌面端包装（系统托盘 + `Ctrl/Cmd+Shift+Space` 全局呼出）。
 - **🔒 100% 本地与隐私保护**：仅监听 `127.0.0.1`，严格校验 `Host`/`Origin`，前端全程安全 DOM 渲染，零遥测零上传。
@@ -115,6 +118,12 @@ node bin/lumen.js clip https://example.com/article --title "好文收藏" --tags
 # MCP Server（对接 Claude Desktop / Cursor / Antigravity）
 node bin/lumen.js mcp config
 node bin/lumen.js mcp
+
+# 标签与便携备份导出
+node bin/lumen.js tags
+node bin/lumen.js search "tag:sqlite offline"
+node bin/lumen.js export lumen-backup.json
+node bin/lumen.js export lumen-all.json --all
 
 # 查看指定文档的相关记忆
 node bin/lumen.js related 1 --limit 5

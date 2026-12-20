@@ -79,5 +79,14 @@
   "relatedMemories": "관련 기억",
   "back": "뒤로",
   "similarityMatch": "유사도 {pct}%",
-  "filterClips": "웹 클립"
+  "filterClips": "웹 클립",
+  "graph": "그래프",
+  "graphTitle": "메모리 그래프",
+  "graphEmpty": "시각화할 기억이 아직 없습니다.",
+  "graphHint": "노드 드래그 · 스크롤로 확대/축소 · 노드 클릭 시 미리보기",
+  "graphStats": "노드 {nodes}개 · 연결 {edges}개",
+  "tagsHeading": "태그",
+  "edit": "편집",
+  "cancel": "취소",
+  "savedChanges": "저장됨"
 }

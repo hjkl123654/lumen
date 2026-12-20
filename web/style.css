@@ -1376,6 +1376,184 @@ button {
   font-weight: 500;
 }
 
+/* ---------------- Tag Cloud & Result Tags ---------------- */
+.tag-cloud-section {
+  margin-top: 26px;
+  text-align: left;
+}
+
+.tag-cloud-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  border: 1px solid rgba(139, 92, 246, 0.3);
+  background: rgba(139, 92, 246, 0.12);
+  color: #DDD6FE;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.tag-chip:hover {
+  border-color: var(--cyan);
+  background: rgba(34, 211, 238, 0.16);
+  color: #FFFFFF;
+}
+
+.tag-chip-count {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.result-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.mini-tag {
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.14);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  color: #C4B5FD;
+}
+
+.mini-tag:hover {
+  border-color: var(--cyan);
+  color: #E0F2FE;
+}
+
+/* ---------------- Preview In-App Editor ---------------- */
+.preview-editor {
+  width: 100%;
+  min-height: 320px;
+  resize: vertical;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  background: rgba(5, 6, 16, 0.92);
+  color: #F8FAFC;
+  font-family: 'Cascadia Code', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 1.65;
+  outline: none;
+}
+
+/* ---------------- Knowledge Graph Modal ---------------- */
+.graph-panel {
+  width: min(980px, 100%);
+  height: min(680px, 88vh);
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px 10px;
+  font-size: 11px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.dot-note { background: #22D3EE; }
+.dot-clip { background: #F472B6; }
+.dot-file { background: #8B5CF6; }
+.dot-screenshot { background: #FBBF24; }
+.dot-clipboard { background: #4ADE80; }
+.dot-plugin { background: #FB923C; }
+
+.legend-sep {
+  opacity: 0.35;
+}
+
+.legend-line {
+  width: 16px;
+  height: 2px;
+  display: inline-block;
+  border-radius: 2px;
+}
+
+.line-wikilink { background: #22D3EE; }
+.line-tag { background: #F472B6; }
+.line-semantic { background: rgba(148, 163, 184, 0.7); }
+
+.graph-stage {
+  position: relative;
+  flex: 1;
+  min-height: 280px;
+  background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.08), rgba(6, 7, 18, 0.96));
+  overflow: hidden;
+}
+
+#graphCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: grab;
+}
+
+#graphCanvas.dragging {
+  cursor: grabbing;
+}
+
+.graph-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.graph-tooltip {
+  position: absolute;
+  z-index: 2;
+  max-width: 260px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(11, 12, 28, 0.94);
+  border: 1px solid rgba(139, 92, 246, 0.45);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #F8FAFC;
+  pointer-events: none;
+  white-space: pre-line;
+}
+
+.graph-hint {
+  padding: 8px 20px;
+  font-size: 11px;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  text-align: center;
+}
+
 .lang-select {
   max-width: 108px;
   padding: 4px 8px;

@@ -79,5 +79,14 @@
   "relatedMemories": "Souvenirs liés",
   "back": "Retour",
   "similarityMatch": "{pct}% de similarité",
-  "filterClips": "Extraits web"
+  "filterClips": "Extraits web",
+  "graph": "Graphe",
+  "graphTitle": "Graphe de mémoire",
+  "graphEmpty": "Aucun souvenir à visualiser pour le moment.",
+  "graphHint": "Glisser les nœuds · Molette pour zoomer · Cliquer pour aperçu",
+  "graphStats": "{nodes} nœuds · {edges} liens",
+  "tagsHeading": "Tags",
+  "edit": "Modifier",
+  "cancel": "Annuler",
+  "savedChanges": "Enregistré"
 }

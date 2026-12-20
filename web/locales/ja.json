@@ -79,5 +79,14 @@
   "relatedMemories": "関連する記憶",
   "back": "戻る",
   "similarityMatch": "一致度 {pct}%",
-  "filterClips": "ウェブクリップ"
+  "filterClips": "ウェブクリップ",
+  "graph": "グラフ",
+  "graphTitle": "メモリグラフ",
+  "graphEmpty": "表示できる記憶ノードがまだありません。",
+  "graphHint": "ノードをドラッグ · スクロールで拡大縮小 · クリックでプレビュー",
+  "graphStats": "{nodes} ノード · {edges} リンク",
+  "tagsHeading": "タグ",
+  "edit": "編集",
+  "cancel": "キャンセル",
+  "savedChanges": "保存しました"
 }

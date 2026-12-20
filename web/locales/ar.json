@@ -79,5 +79,14 @@
   "relatedMemories": "ذكريات ذات صلة",
   "back": "رجوع",
   "similarityMatch": "تطابق {pct}%",
-  "filterClips": "قصاصات الويب"
+  "filterClips": "قصاصات الويب",
+  "graph": "الرسم البياني",
+  "graphTitle": "خريطة الذاكرة",
+  "graphEmpty": "لا توجد ذكريات للعرض بعد.",
+  "graphHint": "اسحب العقد · مرر للتكبير · انقر للمعاينة",
+  "graphStats": "{nodes} عقد · {edges} روابط",
+  "tagsHeading": "الوسوم",
+  "edit": "تعديل",
+  "cancel": "إلغاء",
+  "savedChanges": "تم الحفظ"
 }

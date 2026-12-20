@@ -208,6 +208,7 @@
               <option value="7d" data-i18n="since7d">7d</option>
               <option value="30d" data-i18n="since30d">30d</option>
             </select>
+            <button type="button" class="btn-secondary btn-compact" id="graphBtn" data-i18n="graph">Graph</button>
             <span class="mode-pill" id="modePill">Keyword</span>
             <span class="took-ms" id="tookMs"></span>
           </div>
@@ -241,6 +242,10 @@
             <button type="button" class="chip" data-query="向量数据库">向量数据库</button>
             <button type="button" class="chip" data-query="ext:md 咖啡">ext:md 咖啡</button>
           </div>
+          <section class="tag-cloud-section hidden" id="tagCloudSection">
+            <h4 class="recent-heading" data-i18n="tagsHeading">Tags</h4>
+            <div class="tag-cloud-list" id="tagCloudList"></div>
+          </section>
           <section class="recent-section hidden" id="recentSection">
             <h4 class="recent-heading" data-i18n="recentHeading">Recent Memories</h4>
             <div class="recent-grid" id="recentList"></div>
@@ -261,6 +266,9 @@
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-secondary btn-compact hidden" id="previewModeBtn">Raw</button>
+          <button type="button" class="btn-secondary btn-compact hidden" id="previewEditBtn" data-i18n="edit">Edit</button>
+          <button type="button" class="btn-primary btn-compact hidden" id="previewSaveEditBtn" data-i18n="save">Save</button>
+          <button type="button" class="btn-secondary btn-compact hidden" id="previewCancelEditBtn" data-i18n="cancel">Cancel</button>
           <button type="button" class="btn-secondary btn-compact" id="previewCopyBtn" data-i18n="copy">Copy</button>
           <button type="button" class="btn-danger-soft btn-compact hidden" id="previewDeleteBtn" data-i18n="delete">Delete</button>
           <button type="button" class="btn-secondary btn-compact" id="previewOpenBtn" data-i18n="openFile">Open file</button>
@@ -270,6 +278,7 @@
       <div class="modal-path" id="previewPath"></div>
       <div class="modal-body" id="previewBody">
         <img class="preview-image hidden" id="previewImage" alt="Screenshot preview">
+        <textarea class="preview-editor hidden" id="previewEditor" spellcheck="false"></textarea>
         <div class="preview-markdown hidden" id="previewMarkdown"></div>
         <pre class="preview-text" id="previewText"></pre>
         <section class="preview-related hidden" id="previewRelatedSection">
@@ -277,6 +286,38 @@
           <div class="preview-related-list" id="previewRelatedList"></div>
         </section>
       </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="graphModal" role="dialog" aria-modal="true" aria-labelledby="graphModalTitle">
+    <div class="modal-panel graph-panel">
+      <div class="modal-head">
+        <div class="modal-title-group">
+          <h3 id="graphModalTitle" data-i18n="graphTitle">Memory Graph</h3>
+          <span class="badge source" id="graphStatsBadge"></span>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-ghost" id="graphCloseBtn" title="Close (Esc)">×</button>
+        </div>
+      </div>
+      <div class="graph-legend">
+        <span class="legend-item"><span class="legend-dot dot-note"></span>note</span>
+        <span class="legend-item"><span class="legend-dot dot-clip"></span>clip</span>
+        <span class="legend-item"><span class="legend-dot dot-file"></span>file</span>
+        <span class="legend-item"><span class="legend-dot dot-screenshot"></span>screenshot</span>
+        <span class="legend-item"><span class="legend-dot dot-clipboard"></span>clipboard</span>
+        <span class="legend-item"><span class="legend-dot dot-plugin"></span>plugin</span>
+        <span class="legend-sep">|</span>
+        <span class="legend-item"><span class="legend-line line-wikilink"></span>wikilink</span>
+        <span class="legend-item"><span class="legend-line line-tag"></span>tag</span>
+        <span class="legend-item"><span class="legend-line line-semantic"></span>semantic</span>
+      </div>
+      <div class="graph-stage">
+        <canvas id="graphCanvas"></canvas>
+        <div class="graph-empty hidden" id="graphEmpty" data-i18n="graphEmpty">No memories to visualize yet.</div>
+        <div class="graph-tooltip hidden" id="graphTooltip"></div>
+      </div>
+      <div class="graph-hint" data-i18n="graphHint">Drag nodes · Scroll to zoom · Click a node to preview</div>
     </div>
   </div>
 

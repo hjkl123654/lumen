@@ -14,10 +14,12 @@ import {
   samePath,
 } from './config.js';
 import { readIndexedDocument } from './doc-reader.js';
+import { buildMemoryGraph } from './graph.js';
 import { checkOllama } from './llm/ollama.js';
 import { askMemory, askMemoryStream } from './llm/qa.js';
 import { findRelatedDocuments } from './related.js';
 import { hybridSearch, parseSince } from './search.js';
+import { normalizeTag } from './tags.js';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -271,7 +273,7 @@ export function createServer({
         return;
       }
 
-      if (req.method === 'POST' || req.method === 'DELETE') {
+      if (req.method === 'POST' || req.method === 'PUT' || req.method === 'DELETE') {
         const allowExtClip = req.method === 'POST' && pathname === '/api/clip' && extOrigin;
         if (!isAllowedOrigin(originHeader, serverPort) && !allowExtClip) {
           sendError(res, 403, 'Forbidden origin');
@@ -514,6 +516,7 @@ export function createServer({
         const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 50) : 20;
         const sourceParam = String(url.searchParams.get('source') || '').trim().toLowerCase() || null;
         const extParam = String(url.searchParams.get('ext') || '').trim().toLowerCase() || null;
+        const tagParam = normalizeTag(url.searchParams.get('tag') || '') || null;
         const sinceRaw = String(url.searchParams.get('since') || '').trim() || null;
         const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
 
@@ -524,6 +527,7 @@ export function createServer({
           limit,
           source: sourceParam,
           ext: extParam,
+          tag: tagParam,
           sinceMs,
           resolveSource,
         });
@@ -575,12 +579,17 @@ export function createServer({
         const sourceParam = String(url.searchParams.get('source') || '').trim().toLowerCase();
         const validSources = new Set(['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin']);
         const extParam = String(url.searchParams.get('ext') || '').trim().toLowerCase() || null;
+        const tagParam = normalizeTag(url.searchParams.get('tag') || '') || null;
         const sinceRaw = String(url.searchParams.get('since') || '').trim();
         const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
 
-        const fetchLimit = sourceParam && validSources.has(sourceParam) ? Math.min(50, limit * 3) : limit;
+        const fetchLimit = tagParam
+          ? Math.min(200, limit * 5)
+          : (sourceParam && validSources.has(sourceParam) ? Math.min(50, limit * 3) : limit);
         const rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam });
-        let mapped = rows.map((row) => {
+        const tagDocIds = tagParam ? store.getDocIdsByTag(tagParam) : null;
+        let filteredRows = tagDocIds ? rows.filter((r) => tagDocIds.has(r.docId)) : rows;
+        let mapped = filteredRows.map((row) => {
           const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
           return {
             docId: row.docId,
@@ -596,7 +605,28 @@ export function createServer({
         if (sourceParam && validSources.has(sourceParam)) {
           mapped = mapped.filter((r) => r.source === sourceParam);
         }
-        sendJson(res, 200, { results: mapped.slice(0, limit) });
+        const finalResults = mapped.slice(0, limit);
+        const tagsMap = store.getTagsByDocIds(finalResults.map((r) => r.docId));
+        for (const item of finalResults) {
+          item.tags = tagsMap.get(item.docId) || [];
+        }
+        sendJson(res, 200, { results: finalResults });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/tags') {
+        const limitRaw = Number(url.searchParams.get('limit') || 50);
+        const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 100) : 50;
+        sendJson(res, 200, { tags: store.listTags({ limit }) });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/graph') {
+        const maxNodesRaw = Number(url.searchParams.get('maxNodes') || 80);
+        const maxNodes = Number.isInteger(maxNodesRaw) && maxNodesRaw > 0 ? Math.min(maxNodesRaw, 200) : 80;
+        const minSimRaw = Number(url.searchParams.get('minSim') || 0.72);
+        const minSim = Number.isFinite(minSimRaw) ? Math.max(0.1, Math.min(0.99, minSimRaw)) : 0.72;
+        sendJson(res, 200, buildMemoryGraph({ store, maxNodes, minSim, resolveSource }));
         return;
       }
 
@@ -614,6 +644,54 @@ export function createServer({
         sendJson(res, 200, {
           ...doc,
           canDelete: Boolean(doc.source === 'note' || doc.source === 'clipboard' || doc.source === 'clip'),
+          canEdit: Boolean(doc.source === 'note' || doc.source === 'clip'),
+          tags: store.getDocTags(doc.docId),
+        });
+        return;
+      }
+
+      if (req.method === 'PUT' && pathname === '/api/doc') {
+        const docId = Number(url.searchParams.get('docId'));
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const doc = store.db.prepare('SELECT id, path FROM documents WHERE id = ?').get(docId);
+        if (!doc) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const inNotes = Boolean(notesDir && isUnderDir(doc.path, notesDir));
+        const inClips = Boolean(effectiveClipsDir && isUnderDir(doc.path, effectiveClipsDir));
+        if (!inNotes && !inClips) {
+          sendError(res, 403, 'Only built-in Quick Notes and web clips can be edited');
+          return;
+        }
+
+        const body = await readJsonBody(req, 600 * 1024);
+        if (typeof body.text !== 'string') {
+          sendError(res, 400, 'text field must be a string');
+          return;
+        }
+        if (!body.text.trim()) {
+          sendError(res, 400, 'Document text cannot be empty');
+          return;
+        }
+        if (Buffer.byteLength(body.text, 'utf8') > 512 * 1024) {
+          sendError(res, 400, 'Document exceeds 512KB limit');
+          return;
+        }
+
+        await fs.writeFile(doc.path, body.text, 'utf8');
+        await indexer.indexFile(doc.path);
+        await indexer.embedPending();
+
+        const updated = await readIndexedDocument({ store, docId, resolveSource });
+        sendJson(res, 200, {
+          ...updated,
+          canDelete: true,
+          canEdit: true,
+          tags: store.getDocTags(docId),
         });
         return;
       }

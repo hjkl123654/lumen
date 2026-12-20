@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { startLumenServer } from '../src/app.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const ICON_PATH = path.resolve(__dirname, '..', 'brand', 'icon.svg');
+const TRAY_ICON_PATH = path.resolve(__dirname, '..', 'extension', 'icons', 'icon-48.png');
+const WINDOW_ICON_PATH = path.resolve(__dirname, '..', 'extension', 'icons', 'icon-128.png');
 
 let mainWindow = null;
 let tray = null;
@@ -22,7 +23,10 @@ function toggleWindow() {
 }
 
 function createTray() {
-  const img = nativeImage.createFromPath(ICON_PATH);
+  let img = nativeImage.createFromPath(TRAY_ICON_PATH);
+  if (img.isEmpty()) {
+    img = nativeImage.createFromPath(WINDOW_ICON_PATH);
+  }
   tray = new Tray(img.isEmpty() ? nativeImage.createEmpty() : img);
   tray.setToolTip('Lumen — Local-first AI second brain');
   tray.setContextMenu(
@@ -63,6 +67,7 @@ async function createMainWindow() {
     minWidth: 760,
     minHeight: 520,
     title: 'Lumen',
+    icon: WINDOW_ICON_PATH,
     backgroundColor: '#0B0B1A',
     webPreferences: {
       contextIsolation: true,
