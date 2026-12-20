@@ -75,5 +75,8 @@
   "timeJustNow": "только что",
   "timeMinsAgo": "{n} мин. назад",
   "timeHoursAgo": "{n} ч. назад",
-  "timeDaysAgo": "{n} дн. назад"
+  "timeDaysAgo": "{n} дн. назад",
+  "relatedMemories": "Связанные записи",
+  "back": "Назад",
+  "similarityMatch": "совпадение {pct}%"
 }

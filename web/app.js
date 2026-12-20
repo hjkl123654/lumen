@@ -55,6 +55,9 @@
   const previewCopyBtn = document.getElementById('previewCopyBtn');
   const previewDeleteBtn = document.getElementById('previewDeleteBtn');
   const previewMarkdown = document.getElementById('previewMarkdown');
+  const previewBackBtn = document.getElementById('previewBackBtn');
+  const previewRelatedSection = document.getElementById('previewRelatedSection');
+  const previewRelatedList = document.getElementById('previewRelatedList');
   const langSelect = document.getElementById('langSelect');
   const ocrLangSelect = document.getElementById('ocrLangSelect');
   const sinceSelect = document.getElementById('sinceSelect');
@@ -139,6 +142,9 @@
     timeMinsAgo: '{n}m ago',
     timeHoursAgo: '{n}h ago',
     timeDaysAgo: '{n}d ago',
+    relatedMemories: 'Related Memories',
+    back: 'Back',
+    similarityMatch: '{pct}% match',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -149,6 +155,8 @@
   let activeSource = '';
   let activeSince = '';
   let previewDoc = null;
+  let previewHistory = [];
+  let previewRequestSeq = 0;
   let previewRenderMode = 'rendered';
   let deleteArmed = false;
   let searchTimer = null;
@@ -789,13 +797,68 @@
   function closePreview() {
     previewModal.classList.add('hidden');
     previewDoc = null;
+    previewHistory = [];
+    previewRequestSeq++;
+    previewBackBtn.classList.add('hidden');
+    previewRelatedSection.classList.add('hidden');
+    previewRelatedList.replaceChildren();
     deleteArmed = false;
     previewDeleteBtn.classList.remove('confirming');
     previewDeleteBtn.textContent = t('delete');
   }
 
-  async function openPreview(docId) {
+  function renderRelatedMemories(items) {
+    previewRelatedList.replaceChildren();
+    if (!Array.isArray(items) || items.length === 0) {
+      previewRelatedSection.classList.add('hidden');
+      return;
+    }
+    previewRelatedSection.classList.remove('hidden');
+    for (const item of items) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'related-card';
+
+      const top = document.createElement('div');
+      top.className = 'related-card-top';
+      const title = document.createElement('span');
+      title.className = 'related-card-title';
+      title.textContent = item.title || t('untitled');
+      const srcBadge = document.createElement('span');
+      srcBadge.className = 'badge source';
+      srcBadge.textContent = item.source || 'file';
+      top.append(title, srcBadge);
+
+      const meta = document.createElement('div');
+      meta.className = 'related-card-meta';
+      const extSpan = document.createElement('span');
+      extSpan.textContent = item.ext || '';
+      meta.appendChild(extSpan);
+      if (typeof item.similarity === 'number') {
+        const simSpan = document.createElement('span');
+        simSpan.className = 'related-card-sim';
+        const pct = Math.max(0, Math.min(100, Math.round(item.similarity * 100)));
+        simSpan.textContent = t('similarityMatch', { pct });
+        meta.appendChild(simSpan);
+      }
+
+      card.append(top, meta);
+      card.addEventListener('click', () => openPreview(item.docId, { pushHistory: true }));
+      previewRelatedList.appendChild(card);
+    }
+  }
+
+  async function openPreview(docId, { pushHistory = false, keepHistory = false } = {}) {
     if (!docId) return;
+    if (pushHistory && previewDoc?.docId && previewDoc.docId !== docId) {
+      previewHistory.push(previewDoc.docId);
+    } else if (!pushHistory && !keepHistory) {
+      previewHistory = [];
+    }
+    const reqSeq = ++previewRequestSeq;
+    previewBackBtn.classList.toggle('hidden', previewHistory.length === 0);
+    previewRelatedSection.classList.add('hidden');
+    previewRelatedList.replaceChildren();
     deleteArmed = false;
     previewDeleteBtn.classList.remove('confirming');
     previewDeleteBtn.classList.add('hidden');
@@ -803,7 +866,7 @@
     previewModeBtn.classList.add('hidden');
     previewMarkdown.classList.add('hidden');
     previewMarkdown.replaceChildren();
-    previewTitle.textContent = 'Loading…';
+    previewTitle.textContent = t('loading');
     previewSourceBadge.textContent = '';
     previewPath.textContent = '';
     previewText.textContent = '';
@@ -812,13 +875,18 @@
     previewImage.removeAttribute('src');
     previewModal.classList.remove('hidden');
 
+    const relatedPromise = fetch(`/api/related?docId=${encodeURIComponent(docId)}&limit=5`)
+      .then((r) => (r.ok ? r.json() : { results: [] }))
+      .catch(() => ({ results: [] }));
+
     try {
       const res = await fetch(`/api/doc?docId=${encodeURIComponent(docId)}`);
       if (!res.ok) throw new Error(`Failed to load document (${res.status})`);
       const doc = await res.json();
+      if (reqSeq !== previewRequestSeq) return;
       previewDoc = doc;
       previewRenderMode = isMarkdownDoc(doc) ? 'rendered' : 'raw';
-      previewTitle.textContent = doc.title || 'Untitled';
+      previewTitle.textContent = doc.title || t('untitled');
       previewSourceBadge.textContent = doc.source || 'file';
       previewPath.textContent = doc.path || '';
       previewDeleteBtn.classList.toggle('hidden', !doc.canDelete);
@@ -827,8 +895,13 @@
         previewImage.classList.remove('hidden');
       }
       renderPreviewContent();
+      const relatedData = await relatedPromise;
+      if (reqSeq === previewRequestSeq) {
+        renderRelatedMemories(relatedData.results || []);
+      }
     } catch (err) {
-      previewTitle.textContent = 'Preview unavailable';
+      if (reqSeq !== previewRequestSeq) return;
+      previewTitle.textContent = t('previewUnavailable');
       previewText.textContent = err?.message || String(err);
     }
   }
@@ -1329,6 +1402,12 @@
     await refreshStatus();
   });
 
+  previewBackBtn.addEventListener('click', () => {
+    const prevId = previewHistory.pop();
+    if (prevId) {
+      openPreview(prevId, { keepHistory: true });
+    }
+  });
   previewCloseBtn.addEventListener('click', closePreview);
   previewModal.addEventListener('click', (e) => {
     if (e.target === previewModal) closePreview();

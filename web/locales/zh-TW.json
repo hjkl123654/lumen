@@ -75,5 +75,8 @@
   "timeJustNow": "剛剛",
   "timeMinsAgo": "{n} 分鐘前",
   "timeHoursAgo": "{n} 小時前",
-  "timeDaysAgo": "{n} 天前"
+  "timeDaysAgo": "{n} 天前",
+  "relatedMemories": "相關記憶",
+  "back": "返回",
+  "similarityMatch": "相關度 {pct}%"
 }

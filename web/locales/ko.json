@@ -75,5 +75,8 @@
   "timeJustNow": "방금 전",
   "timeMinsAgo": "{n}분 전",
   "timeHoursAgo": "{n}시간 전",
-  "timeDaysAgo": "{n}일 전"
+  "timeDaysAgo": "{n}일 전",
+  "relatedMemories": "관련 기억",
+  "back": "뒤로",
+  "similarityMatch": "유사도 {pct}%"
 }

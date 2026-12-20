@@ -75,5 +75,8 @@
   "timeJustNow": "à l'instant",
   "timeMinsAgo": "il y a {n}m",
   "timeHoursAgo": "il y a {n}h",
-  "timeDaysAgo": "il y a {n}j"
+  "timeDaysAgo": "il y a {n}j",
+  "relatedMemories": "Souvenirs liés",
+  "back": "Retour",
+  "similarityMatch": "{pct}% de similarité"
 }

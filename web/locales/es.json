@@ -75,5 +75,8 @@
   "timeJustNow": "ahora mismo",
   "timeMinsAgo": "hace {n}m",
   "timeHoursAgo": "hace {n}h",
-  "timeDaysAgo": "hace {n}d"
+  "timeDaysAgo": "hace {n}d",
+  "relatedMemories": "Recuerdos relacionados",
+  "back": "Atrás",
+  "similarityMatch": "{pct}% de coincidencia"
 }

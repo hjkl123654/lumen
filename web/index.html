@@ -254,6 +254,7 @@
     <div class="modal-panel">
       <div class="modal-head">
         <div class="modal-title-group">
+          <button type="button" class="btn-secondary btn-compact hidden" id="previewBackBtn" data-i18n="back">Back</button>
           <h3 id="previewTitle">Document Preview</h3>
           <span class="badge source" id="previewSourceBadge"></span>
         </div>
@@ -270,6 +271,10 @@
         <img class="preview-image hidden" id="previewImage" alt="Screenshot preview">
         <div class="preview-markdown hidden" id="previewMarkdown"></div>
         <pre class="preview-text" id="previewText"></pre>
+        <section class="preview-related hidden" id="previewRelatedSection">
+          <h4 class="preview-related-heading" data-i18n="relatedMemories">Related Memories</h4>
+          <div class="preview-related-list" id="previewRelatedList"></div>
+        </section>
       </div>
     </div>
   </div>

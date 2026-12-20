@@ -2,6 +2,14 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.4.0] - 2026-12-20
+
+### Added
+- **Standard stdio MCP Server (`lumen mcp`)**: Zero-dependency JSON-RPC 2.0 MCP server (`src/mcp.js`) exposing 6 tools (`search_memory`, `get_memory`, `related_memories`, `list_recent_memories`, `add_note`, `memory_status`) and `lumen://doc/<id>` resources, plus `lumen mcp config` to print a ready-to-paste client config snippet for Claude Desktop, Cursor, or Antigravity.
+- **Related Memories (`src/related.js`)**: Semantic centroid similarity (with noise suppression) and automatic keyword fallback when embeddings are unavailable; exposed via `GET /api/related`, `lumen related <docId>`, and an interactive Related Memories section with Back navigation inside the Web UI preview modal.
+- **Shared Document Reader (`src/doc-reader.js`)**: Unified raw UTF-8 + chunk fallback reader reused across `GET /api/doc` and MCP `get_memory` / `resources/read`.
+- **Locale Expansion**: Added `relatedMemories`, `back`, and `similarityMatch` across all 10 UI locales (80 keys each).
+
 ## [0.3.0] - 2026-12-20
 
 ### Added

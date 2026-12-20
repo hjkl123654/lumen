@@ -75,5 +75,8 @@
   "timeJustNow": "الآن",
   "timeMinsAgo": "قبل {n} د",
   "timeHoursAgo": "قبل {n} س",
-  "timeDaysAgo": "قبل {n} ي"
+  "timeDaysAgo": "قبل {n} ي",
+  "relatedMemories": "ذكريات ذات صلة",
+  "back": "رجوع",
+  "similarityMatch": "تطابق {pct}%"
 }

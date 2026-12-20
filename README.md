@@ -28,6 +28,8 @@
 - **🔎 Search Filters, Timeline & Safe Markdown Preview** — Supports inline `source:`, `ext:`, and `since:` (`24h`/`7d`/`30d`) filters, `AND`-first ranking, filename matching, adaptive semantic noise suppression, homepage Recent Memories timeline, rendered/raw Markdown preview (pure DOM, zero `innerHTML`), and safe deletion for built-in notes/clipboard logs.
 - **🌐 10-Language UI Library (`web/locales/`) & RTL Support** — Ships with standalone JSON packs for English, Simplified/Traditional Chinese, Japanese, Korean, Spanish, French, German, Russian, and Arabic (`rtl`), auto-detects browser language, and validates 100% key parity in CI.
 - **📸 Multi-Language Screenshot OCR** *(opt-in)* — Configurable `ocrLang` via Windows WinRT (`Windows.Media.Ocr`) or `tesseract` with BCP-47 mapping and CJK + Japanese kana spacing cleanup.
+- **🔌 Standard stdio MCP Server (`lumen mcp`)** — Connect Claude Desktop, Cursor, or Antigravity directly to your local second brain over JSON-RPC 2.0 with 6 tools (`search_memory`, `get_memory`, `related_memories`, `list_recent_memories`, `add_note`, `memory_status`) and `lumen://doc/<id>` resources.
+- **🕸️ Related Memories** — Automatic semantic centroid similarity (with keyword fallback) exposed via `GET /api/related`, `lumen related <docId>`, and an interactive Back-navigable panel inside the preview modal.
 - **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas` and browser bookmarks HTML examples).
 - **🖥️ Zero-Dependency Core + Optional Electron Shell** — Runs as a fast local CLI/Web app with zero required runtime deps, plus an isolated optional [`desktop/`](desktop/README.md) wrapper (system tray + `Ctrl/Cmd+Shift+Space`).
 - **🔒 100% Local & Private** — Loopback-only HTTP server (`127.0.0.1`), `Host`/`Origin` validation, safe DOM rendering, and zero telemetry.
@@ -122,6 +124,13 @@ node bin/lumen.js llm status
 node bin/lumen.js ask "怎么保护个人数据不被上传？"
 node bin/lumen.js ask "向量数据库" --summarize
 
+# MCP Server (for Claude Desktop / Cursor / Antigravity)
+node bin/lumen.js mcp config
+node bin/lumen.js mcp
+
+# Related memories for a document
+node bin/lumen.js related 1 --limit 5
+
 # Plugin SDK (copy examples/plugins/*.mjs to ~/.lumen/plugins/)
 node bin/lumen.js plugins
 node bin/lumen.js plugins sync
@@ -153,7 +162,8 @@ See [`SECURITY.md`](SECURITY.md) for the full threat model.
 - [x] One-command demo (`npm run demo`) & optional Electron desktop wrapper (`desktop/`)
 - [x] v0.2: Search syntax (`source:`/`ext:`/`since:`), semantic tail-noise filtering, Recent Memories timeline, rendered Markdown preview & EN/中文 UI
 - [x] v0.3: 10-language UI locale library (`web/locales/`, RTL Arabic), multi-language OCR config (`--lang`) & CI translation parity checks
-- [ ] v0.4: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
+- [x] v0.4: Standard stdio MCP server (`lumen mcp`, 6 tools + resources) & Related Memories with preview navigation
+- [ ] v0.5: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
 
 ---
 

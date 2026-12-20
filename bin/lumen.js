@@ -20,6 +20,8 @@ import { Indexer } from '../src/indexer.js';
 import { checkOllama } from '../src/llm/ollama.js';
 import { askMemory, askMemoryStream } from '../src/llm/qa.js';
 import { loadPlugins } from '../src/plugins.js';
+import { findRelatedDocuments } from '../src/related.js';
+import { runMcpStdio } from '../src/mcp.js';
 import { hybridSearch, parseSince } from '../src/search.js';
 import { Store } from '../src/store.js';
 
@@ -40,6 +42,9 @@ Usage:
                                          Search indexed files (also supports source:/ext:/since: inline)
   lumen recent [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]
                                          List recently modified memories
+  lumen related <docId> [--limit N] [--json]
+                                         Find memories related to a document
+  lumen mcp [config]                     Run stdio MCP server (or print client config snippet)
   lumen ask <question...> [--model NAME] [--max-sources N] [--summarize] [--json]
                                          Ask local Ollama with citations from your memory
   lumen llm [status]                     Check local Ollama connection & installed models
@@ -356,6 +361,116 @@ async function cmdRecent(flags) {
     console.log(`   ${r.path}`);
     if (r.snippet) console.log(`   ${r.snippet}`);
     console.log('');
+  }
+}
+
+async function cmdRelated(docIdArg, flags) {
+  const docId = Number(docIdArg);
+  if (!Number.isInteger(docId) || docId <= 0) {
+    throw new Error('Usage: lumen related <docId> [--limit N] [--json]');
+  }
+  const limit = flags.limit !== undefined ? Number(flags.limit) : 5;
+  if (!Number.isInteger(limit) || limit <= 0) {
+    throw new Error(`Invalid limit: ${flags.limit}`);
+  }
+
+  const { notesDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
+  const store = new Store(dbPath);
+  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const res = findRelatedDocuments({ store, docId, limit, resolveSource });
+  store.close();
+
+  if (!res) {
+    throw new Error(`Document not found: ${docId}`);
+  }
+
+  if (flags.json) {
+    console.log(JSON.stringify(res, null, 2));
+    return;
+  }
+
+  console.log(`Related to doc #${res.docId} (mode: ${res.mode}, ${res.results.length} results)\n`);
+  if (res.results.length === 0) {
+    console.log('No related documents found.');
+    return;
+  }
+  for (let i = 0; i < res.results.length; i++) {
+    const r = res.results[i];
+    const simTag = r.similarity !== undefined ? ` sim=${r.similarity}` : '';
+    console.log(`${i + 1}. #${r.docId} ${r.title} [${r.source}]${simTag}`);
+    console.log(`   ${r.path}`);
+    if (r.snippet) console.log(`   ${r.snippet}`);
+    console.log('');
+  }
+}
+
+async function cmdMcp(rest) {
+  const sub = rest[0];
+  if (sub === 'config') {
+    const snippet = {
+      mcpServers: {
+        lumen: {
+          command: process.execPath,
+          args: [path.resolve(ROOT_DIR, 'bin', 'lumen.js'), 'mcp'],
+        },
+      },
+    };
+    console.log(JSON.stringify(snippet, null, 2));
+    return;
+  }
+  if (sub !== undefined) {
+    throw new Error('Usage: lumen mcp [config]');
+  }
+
+  const { notesDir, clipboardDir, pluginsDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
+  const config = loadConfig();
+  const store = new Store(dbPath);
+  const embedderRef = {
+    current: await createEmbedder({
+      model: config.model,
+      cacheDir: modelsDir,
+      hfEndpoint: config.hfEndpoint,
+      allowDownload: false,
+    }),
+  };
+  const pluginState = await loadPlugins(pluginsDir);
+  const indexer = new Indexer({
+    store,
+    getEmbedder: () => embedderRef.current,
+    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir),
+    customExtractors: pluginState.extractorsByExt,
+  });
+
+  const cleanup = () => {
+    try {
+      store.close();
+    } catch {
+      // ignore double close
+    }
+  };
+  const onSig = () => {
+    cleanup();
+    process.exit(0);
+  };
+  process.once('SIGINT', onSig);
+  process.once('SIGTERM', onSig);
+
+  try {
+    await runMcpStdio({
+      store,
+      embedderRef,
+      indexer,
+      notesDir,
+      clipboardDir,
+      pluginsDataDir,
+      config,
+      pluginState,
+      version: PKG.version,
+    });
+  } finally {
+    process.removeListener('SIGINT', onSig);
+    process.removeListener('SIGTERM', onSig);
+    cleanup();
   }
 }
 
@@ -712,6 +827,10 @@ async function main() {
     await cmdSearch(rest, flags);
   } else if (cmd === 'recent') {
     await cmdRecent(flags);
+  } else if (cmd === 'related') {
+    await cmdRelated(rest[0], flags);
+  } else if (cmd === 'mcp') {
+    await cmdMcp(rest);
   } else if (cmd === 'ask') {
     await cmdAsk(rest, flags);
   } else if (cmd === 'llm') {

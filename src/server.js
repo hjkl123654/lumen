@@ -12,8 +12,10 @@ import {
   pathKey,
   samePath,
 } from './config.js';
+import { readIndexedDocument } from './doc-reader.js';
 import { checkOllama } from './llm/ollama.js';
 import { askMemory, askMemoryStream } from './llm/qa.js';
+import { findRelatedDocuments } from './related.js';
 import { hybridSearch, parseSince } from './search.js';
 
 const MIME_TYPES = {
@@ -528,56 +530,32 @@ export function createServer({
           sendError(res, 404, 'Document not found');
           return;
         }
-        const doc = store.db
-          .prepare('SELECT id, path, title, ext, size, mtime FROM documents WHERE id = ?')
-          .get(docId);
+        const doc = await readIndexedDocument({ store, docId, resolveSource });
         if (!doc) {
           sendError(res, 404, 'Document not found');
           return;
         }
-        const source = resolveSource(doc.path, doc.ext);
-        const img = isImage(doc.path);
-        let text = null;
-
-        // Read original raw UTF-8 text when safe so multi-chunk docs don't show 120-char overlaps
-        if (!img && String(doc.ext || '').toLowerCase() !== '.pdf') {
-          try {
-            const stat = await fs.stat(doc.path);
-            if (stat.isFile() && stat.size <= 256 * 1024) {
-              const buf = await fs.readFile(doc.path);
-              const sampleLen = Math.min(buf.length, 8192);
-              let isBin = false;
-              for (let i = 0; i < sampleLen; i++) {
-                if (buf[i] === 0) { isBin = true; break; }
-              }
-              if (!isBin) {
-                text = buf.toString('utf8');
-              }
-            }
-          } catch {
-            text = null;
-          }
-        }
-
-        if (text === null) {
-          const chunks = store.db
-            .prepare('SELECT text FROM chunks WHERE doc_id = ? ORDER BY ord ASC')
-            .all(docId);
-          text = chunks.map((c) => c.text).join('\n\n');
-        }
-
         sendJson(res, 200, {
-          docId: doc.id,
-          title: doc.title,
-          path: doc.path,
-          ext: doc.ext,
-          size: doc.size,
-          mtime: doc.mtime,
-          source,
-          isImage: img,
-          canDelete: Boolean(source === 'note' || source === 'clipboard'),
-          text,
+          ...doc,
+          canDelete: Boolean(doc.source === 'note' || doc.source === 'clipboard'),
         });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/related') {
+        const docId = Number(url.searchParams.get('docId'));
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const limitRaw = Number(url.searchParams.get('limit') || 5);
+        const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 20) : 5;
+        const related = findRelatedDocuments({ store, docId, limit, resolveSource });
+        if (!related) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        sendJson(res, 200, related);
         return;
       }
 

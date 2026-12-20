@@ -139,6 +139,16 @@ test('HTTP server security, status, search, and quick note creation', async () =
     const missingDoc = await fetch(`${baseUrl}/api/doc?docId=999999`);
     assert.equal(missingDoc.status, 404);
 
+    // Related memories endpoint
+    const relRes = await fetch(`${baseUrl}/api/related?docId=${docId}&limit=5`);
+    assert.equal(relRes.status, 200);
+    const relJson = await relRes.json();
+    assert.equal(relJson.docId, docId);
+    assert.ok(Array.isArray(relJson.results));
+    assert.ok(!relJson.results.some((r) => r.docId === docId));
+    const missingRel = await fetch(`${baseUrl}/api/related?docId=999999`);
+    assert.equal(missingRel.status, 404);
+
     // Recent memories endpoint
     const recentRes = await fetch(`${baseUrl}/api/recent?limit=5&source=note`);
     assert.equal(recentRes.status, 200);

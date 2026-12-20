@@ -75,5 +75,8 @@
   "timeJustNow": "たった今",
   "timeMinsAgo": "{n} 分前",
   "timeHoursAgo": "{n} 時間前",
-  "timeDaysAgo": "{n} 日前"
+  "timeDaysAgo": "{n} 日前",
+  "relatedMemories": "関連する記憶",
+  "back": "戻る",
+  "similarityMatch": "一致度 {pct}%"
 }
