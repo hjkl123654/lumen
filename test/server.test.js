@@ -119,10 +119,50 @@ test('HTTP server security, status, search, and quick note creation', async () =
     const docJson = await docRes.json();
     assert.equal(docJson.docId, docId);
     assert.equal(docJson.source, 'note');
+    assert.equal(docJson.canDelete, true);
     assert.ok(docJson.text.includes('Coffee brewing recipe at 92C'));
 
     const missingDoc = await fetch(`${baseUrl}/api/doc?docId=999999`);
     assert.equal(missingDoc.status, 404);
+
+    // Recent memories endpoint
+    const recentRes = await fetch(`${baseUrl}/api/recent?limit=5&source=note`);
+    assert.equal(recentRes.status, 200);
+    const recentJson = await recentRes.json();
+    assert.ok(recentJson.results.length >= 2);
+    assert.ok(recentJson.results.every((r) => r.source === 'note'));
+
+    // External indexed file cannot be deleted via DELETE /api/doc
+    const extDir = path.join(dir, 'external');
+    await fs.mkdir(extDir, { recursive: true });
+    const extFile = path.join(extDir, 'readonly.md');
+    await fs.writeFile(extFile, '# External\n\nProtected user file outside notesDir.', 'utf8');
+    config.folders.push(extDir);
+    await indexer.indexAll();
+    const extDoc = store.getDoc(extFile);
+    const extDocMeta = await fetch(`${baseUrl}/api/doc?docId=${extDoc.id}`).then((r) => r.json());
+    assert.equal(extDocMeta.canDelete, false);
+    const denyDel = await fetch(`${baseUrl}/api/doc?docId=${extDoc.id}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(denyDel.status, 403);
+
+    // Quick Note inside notesDir can be deleted cleanly
+    const createdNote = await fetch(`${baseUrl}/api/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: 'Disposable temporary quick note' }),
+    }).then((r) => r.json());
+    const delOk = await fetch(`${baseUrl}/api/doc?docId=${createdNote.docId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(delOk.status, 200);
+    const goneRes = await fetch(`${baseUrl}/api/doc?docId=${createdNote.docId}`);
+    assert.equal(goneRes.status, 404);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();

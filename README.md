@@ -25,7 +25,8 @@
 - **🤖 Local AI Q&A & Summarization (Ollama)** — Streaming answers and summaries grounded in your top search chunks with clickable inline `[1]`/`[2]` citations (`127.0.0.1:11434`, loopback-guarded by default).
 - **📸 Screenshot OCR** *(opt-in, off by default)* — Built-in Windows WinRT OCR (`Windows.Media.Ocr`, with CJK spacing cleanup) or `tesseract` on macOS/Linux, with live thumbnail previews.
 - **📋 Clipboard Memory** *(opt-in, off by default)* — Logs copied text into daily Markdown files while filtering passwords, private keys, JWTs, and API tokens.
-- **🔎 Source Filters & In-App Preview** — Filter by `All`, `Files`, `Notes`, `Screenshots`, `Clipboard`, or `Plugins`, and preview full extracted text or screenshots right inside the UI.
+- **🔎 Search Filters, Timeline & Safe Markdown Preview** — Supports inline `source:`, `ext:`, and `since:` (`24h`/`7d`/`30d`) filters, `AND`-first ranking, filename matching, adaptive semantic noise suppression, homepage Recent Memories timeline, rendered/raw Markdown preview (pure DOM, zero `innerHTML`), and safe deletion for built-in notes/clipboard logs.
+- **🌐 Bilingual Web UI (EN / 中文)** — One-click sidebar language switcher persisted in `localStorage`.
 - **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas` and browser bookmarks HTML examples).
 - **🖥️ Zero-Dependency Core + Optional Electron Shell** — Runs as a fast local CLI/Web app with zero required runtime deps, plus an isolated optional [`desktop/`](desktop/README.md) wrapper (system tray + `Ctrl/Cmd+Shift+Space`).
 - **🔒 100% Local & Private** — Loopback-only HTTP server (`127.0.0.1`), `Host`/`Origin` validation, safe DOM rendering, and zero telemetry.
@@ -45,6 +46,18 @@ flowchart LR
   E --> G["Local Ollama Q&A (RAG + Citations)"]
   G --> F
 ```
+
+---
+
+## ⚖️ Why Lumen?
+
+| Feature | **Lumen** | Cloud AI Notes | Heavyweight RAG Stacks |
+| --- | :---: | :---: | :---: |
+| **100% Local & Zero Upload** | ✅ | ❌ | ⚠️ Usually needs Docker + services |
+| **Chinese & English Hybrid Search** | ✅ Built-in FTS5 + e5-small | ⚠️ Cloud-only | ⚠️ Extra setup |
+| **Opt-in Screenshot OCR & Clipboard** | ✅ Native OS OCR + Secret Filter | ❌ | ❌ |
+| **Cited Local AI Q&A (Ollama)** | ✅ Streaming `[1]` citations | ⚠️ Paid API | ✅ |
+| **Setup Complexity** | **Single Node.js process** | Account + Subscription | Multi-container stack |
 
 ---
 
@@ -91,9 +104,11 @@ node bin/lumen.js model download --hf-endpoint https://hf-mirror.com
 node bin/lumen.js add examples/notes
 node bin/lumen.js index
 
-# Hybrid search (Chinese & English)
+# Hybrid search (Chinese & English) & inline filters
 node bin/lumen.js search "怎么保护个人数据不被上传"
+node bin/lumen.js search "ext:md since:7d 咖啡"
 node bin/lumen.js search "react faster" --json
+node bin/lumen.js recent --limit 10 --source note
 
 # Opt-in auto capture (both default to OFF)
 node bin/lumen.js capture screenshots on
@@ -135,7 +150,8 @@ See [`SECURITY.md`](SECURITY.md) for the full threat model.
 - [x] Local Ollama RAG Q&A & summarization with streaming `[1]` citations
 - [x] Lightweight Plugin SDK with Obsidian `.canvas` and browser bookmarks examples
 - [x] One-command demo (`npm run demo`) & optional Electron desktop wrapper (`desktop/`)
-- [ ] v0.2: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
+- [x] v0.2: Search syntax (`source:`/`ext:`/`since:`), semantic tail-noise filtering, Recent Memories timeline, rendered Markdown preview & EN/中文 UI
+- [ ] v0.3: Native macOS Vision OCR worker, Tauri v2 packaging, and more community connectors
 
 ---
 

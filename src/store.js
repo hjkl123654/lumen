@@ -219,10 +219,20 @@ export class Store {
 
     const seen = new Set();
     const results = [];
+    const addRows = (rows) => {
+      for (const r of rows) {
+        if (!seen.has(r.chunkId)) {
+          seen.add(r.chunkId);
+          results.push(r);
+          if (results.length >= limit) break;
+        }
+      }
+    };
 
-    if (ftsTerms.length > 0) {
-      const ftsQuery = ftsTerms.map(escapeFtsTerm).join(' OR ');
-      const rows = this.db.prepare(`
+    // 1. Multi-term FTS AND match first for higher precision
+    if (ftsTerms.length > 1) {
+      const andQuery = ftsTerms.map(escapeFtsTerm).join(' ');
+      const andRows = this.db.prepare(`
         SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
         FROM chunks_fts
         JOIN chunks c ON c.id = chunks_fts.rowid
@@ -230,16 +240,45 @@ export class Store {
         WHERE chunks_fts MATCH ?
         ORDER BY bm25(chunks_fts)
         LIMIT ?
-      `).all(ftsQuery, limit);
-
-      for (const r of rows) {
-        if (!seen.has(r.chunkId)) {
-          seen.add(r.chunkId);
-          results.push(r);
-        }
-      }
+      `).all(andQuery, limit);
+      addRows(andRows);
     }
 
+    // 2. Title / filename match (finds files like rust-ownership.md or review.png)
+    if (results.length < limit) {
+      const titleClauses = terms.map(() => "(d.title LIKE ? ESCAPE '\\' OR d.path LIKE ? ESCAPE '\\')").join(' OR ');
+      const titleParams = [];
+      for (const t of terms) {
+        const pat = `%${escapeLike(t)}%`;
+        titleParams.push(pat, pat);
+      }
+      const titleRows = this.db.prepare(`
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        FROM documents d
+        JOIN chunks c ON c.doc_id = d.id AND c.ord = 0
+        WHERE ${titleClauses}
+        ORDER BY d.mtime DESC
+        LIMIT ?
+      `).all(...titleParams, limit);
+      addRows(titleRows);
+    }
+
+    // 3. FTS OR match
+    if (ftsTerms.length > 0 && results.length < limit) {
+      const orQuery = ftsTerms.map(escapeFtsTerm).join(' OR ');
+      const orRows = this.db.prepare(`
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        FROM chunks_fts
+        JOIN chunks c ON c.id = chunks_fts.rowid
+        JOIN documents d ON d.id = c.doc_id
+        WHERE chunks_fts MATCH ?
+        ORDER BY bm25(chunks_fts)
+        LIMIT ?
+      `).all(orQuery, limit);
+      addRows(orRows);
+    }
+
+    // 4. Short-term (<3 chars, e.g. 2-char CJK) LIKE fallback
     if (shortTerms.length > 0 && results.length < limit) {
       const clauses = shortTerms.map(() => "c.text LIKE ? ESCAPE '\\'").join(' OR ');
       const params = shortTerms.map((t) => `%${escapeLike(t)}%`);
@@ -248,19 +287,40 @@ export class Store {
         FROM chunks c
         JOIN documents d ON d.id = c.doc_id
         WHERE ${clauses}
+        ORDER BY d.mtime DESC
         LIMIT ?
       `).all(...params, limit);
-
-      for (const r of rows) {
-        if (!seen.has(r.chunkId)) {
-          seen.add(r.chunkId);
-          results.push(r);
-          if (results.length >= limit) break;
-        }
-      }
+      addRows(rows);
     }
 
     return results.slice(0, limit);
+  }
+
+  listRecent({ limit = 20, sinceMs = null, ext = null } = {}) {
+    const clauses = [];
+    const params = [];
+
+    if (Number.isFinite(sinceMs)) {
+      clauses.push('d.mtime >= ?');
+      params.push(Math.trunc(sinceMs));
+    }
+    if (typeof ext === 'string' && ext.trim()) {
+      const normExt = ext.trim().toLowerCase();
+      clauses.push('LOWER(d.ext) = ?');
+      params.push(normExt.startsWith('.') ? normExt : `.${normExt}`);
+    }
+
+    const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
+    const rows = this.db.prepare(`
+      SELECT d.id AS docId, c.id AS chunkId, d.path, d.title, d.ext, d.size, d.mtime, COALESCE(c.text, '') AS text
+      FROM documents d
+      LEFT JOIN chunks c ON c.doc_id = d.id AND c.ord = 0
+      ${where}
+      ORDER BY d.mtime DESC
+      LIMIT ?
+    `).all(...params, limit);
+
+    return rows;
   }
 
   getChunksByIds(chunkIds) {

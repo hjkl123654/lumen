@@ -73,29 +73,30 @@
     <aside class="sidebar">
       <div class="brand-header">
         <img src="/brand/wordmark.svg" alt="Lumen" class="sidebar-wordmark">
+        <button type="button" class="btn-lang" id="langToggleBtn" title="Switch language">中文</button>
       </div>
 
       <section class="sidebar-section">
         <div class="section-head">
-          <h2>Indexed Folders</h2>
-          <button type="button" class="btn-ghost" id="reindexBtn" title="Re-scan all folders">Reindex</button>
+          <h2 data-i18n="folders">Indexed Folders</h2>
+          <button type="button" class="btn-ghost" id="reindexBtn" title="Re-scan all folders" data-i18n="reindex">Reindex</button>
         </div>
         <ul class="folder-list" id="folderList"></ul>
         <form class="add-folder-form" id="addFolderForm">
           <input type="text" id="folderInput" placeholder="C:\path\to\notes" autocomplete="off">
-          <button type="submit" class="btn-secondary">Add</button>
+          <button type="submit" class="btn-secondary" data-i18n="add">Add</button>
         </form>
         <p class="form-hint" id="folderError" role="alert"></p>
       </section>
 
       <section class="sidebar-section">
         <div class="section-head">
-          <h2>Auto Capture</h2>
+          <h2 data-i18n="autoCapture">Auto Capture</h2>
         </div>
         <div class="capture-list">
           <label class="capture-row">
             <div class="capture-info">
-              <span class="capture-title">Screenshot OCR</span>
+              <span class="capture-title" data-i18n="screenshotOcr">Screenshot OCR</span>
               <span class="capture-sub" id="screenshotsSub">off</span>
             </div>
             <input type="checkbox" class="toggle-input" id="toggleScreenshots">
@@ -103,19 +104,19 @@
           </label>
           <label class="capture-row">
             <div class="capture-info">
-              <span class="capture-title">Clipboard Memory</span>
+              <span class="capture-title" data-i18n="clipboardMemory">Clipboard Memory</span>
               <span class="capture-sub" id="clipboardSub">off</span>
             </div>
             <input type="checkbox" class="toggle-input" id="toggleClipboard">
             <span class="toggle-pill"></span>
           </label>
         </div>
-        <p class="capture-note hidden" id="clipboardNotice">Passwords &amp; API keys are filtered automatically; data never leaves this device.</p>
+        <p class="capture-note hidden" id="clipboardNotice" data-i18n="clipboardNotice">Passwords &amp; API keys are filtered automatically; data never leaves this device.</p>
       </section>
 
       <section class="sidebar-section">
         <div class="section-head">
-          <h2>Local AI (Ollama)</h2>
+          <h2 data-i18n="localAi">Local AI (Ollama)</h2>
           <div class="head-actions">
             <span class="semantic-badge offline" id="llmBadge">checking</span>
             <button type="button" class="btn-ghost" id="refreshLlmBtn" title="Refresh Ollama status">↻</button>
@@ -129,29 +130,29 @@
 
       <section class="sidebar-section">
         <div class="section-head">
-          <h2>Quick Note</h2>
+          <h2 data-i18n="quickNote">Quick Note</h2>
         </div>
         <form class="note-form" id="noteForm">
-          <textarea id="noteInput" rows="4" placeholder="Capture a thought, snippet, or reminder locally..."></textarea>
+          <textarea id="noteInput" rows="4" placeholder="Capture a thought, snippet, or reminder locally..." data-i18n-placeholder="notePlaceholder"></textarea>
           <div class="note-actions">
             <span class="note-status" id="noteStatus"></span>
-            <button type="submit" class="btn-primary">Save</button>
+            <button type="submit" class="btn-primary" data-i18n="save">Save</button>
           </div>
         </form>
       </section>
 
       <section class="sidebar-section status-card">
         <div class="section-head">
-          <h2>Memory Status</h2>
+          <h2 data-i18n="memoryStatus">Memory Status</h2>
           <span class="semantic-badge" id="semanticBadge">checking</span>
         </div>
         <div class="stats-row">
-          <div><strong id="docsCount">0</strong><span>Docs</span></div>
-          <div><strong id="chunksCount">0</strong><span>Chunks</span></div>
-          <div><strong id="embeddedCount">0</strong><span>Vectors</span></div>
+          <div><strong id="docsCount">0</strong><span data-i18n="docs">Docs</span></div>
+          <div><strong id="chunksCount">0</strong><span data-i18n="chunks">Chunks</span></div>
+          <div><strong id="embeddedCount">0</strong><span data-i18n="vectors">Vectors</span></div>
         </div>
         <p class="semantic-msg" id="semanticMsg"></p>
-        <button type="button" class="btn-accent hidden" id="downloadModelBtn">Download model (~120MB)</button>
+        <button type="button" class="btn-accent hidden" id="downloadModelBtn" data-i18n="downloadModel">Download model (~120MB)</button>
         <div class="progress-wrap hidden" id="progressWrap">
           <div class="progress-label" id="progressLabel">Indexing...</div>
           <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
@@ -166,22 +167,28 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" id="searchInput" placeholder="Ask your memory anything..." autocomplete="off" autofocus>
-          <button type="button" class="btn-ai" id="askAiBtn" title="Ask local Ollama using retrieved notes (Ctrl+Enter)">✨ Ask AI</button>
-          <button type="button" class="btn-secondary btn-compact" id="summarizeBtn" title="Summarize top matching notes">Summarize</button>
-          <button type="button" class="btn-stop hidden" id="stopAiBtn" title="Stop generation">Stop</button>
+          <input type="search" id="searchInput" placeholder="Ask your memory anything... (source:note ext:md since:7d)" data-i18n-placeholder="searchPlaceholder" autocomplete="off" autofocus>
+          <button type="button" class="btn-ai" id="askAiBtn" title="Ask local Ollama using retrieved notes (Ctrl+Enter)" data-i18n="askAi">✨ Ask AI</button>
+          <button type="button" class="btn-secondary btn-compact" id="summarizeBtn" title="Summarize top matching notes" data-i18n="summarize">Summarize</button>
+          <button type="button" class="btn-stop hidden" id="stopAiBtn" title="Stop generation" data-i18n="stop">Stop</button>
           <kbd class="kbd-hint">Ctrl+K</kbd>
         </div>
         <div class="search-meta">
           <div class="source-filters" id="sourceFilters" role="tablist" aria-label="Filter by source">
-            <button type="button" class="filter-pill active" data-source="">All</button>
-            <button type="button" class="filter-pill" data-source="file">Files</button>
-            <button type="button" class="filter-pill" data-source="note">Notes</button>
-            <button type="button" class="filter-pill" data-source="screenshot">Screenshots</button>
-            <button type="button" class="filter-pill" data-source="clipboard">Clipboard</button>
-            <button type="button" class="filter-pill" data-source="plugin">Plugins</button>
+            <button type="button" class="filter-pill active" data-source="" data-i18n="filterAll">All</button>
+            <button type="button" class="filter-pill" data-source="file" data-i18n="filterFiles">Files</button>
+            <button type="button" class="filter-pill" data-source="note" data-i18n="filterNotes">Notes</button>
+            <button type="button" class="filter-pill" data-source="screenshot" data-i18n="filterScreenshots">Screenshots</button>
+            <button type="button" class="filter-pill" data-source="clipboard" data-i18n="filterClipboard">Clipboard</button>
+            <button type="button" class="filter-pill" data-source="plugin" data-i18n="filterPlugins">Plugins</button>
           </div>
           <div class="meta-right">
+            <select class="since-select" id="sinceSelect" aria-label="Time range">
+              <option value="" data-i18n="sinceAny">Any time</option>
+              <option value="24h" data-i18n="since24h">24h</option>
+              <option value="7d" data-i18n="since7d">7d</option>
+              <option value="30d" data-i18n="since30d">30d</option>
+            </select>
             <span class="mode-pill" id="modePill">Keyword</span>
             <span class="took-ms" id="tookMs"></span>
           </div>
@@ -207,14 +214,18 @@
         </article>
         <div class="empty-state" id="emptyState">
           <img src="/brand/mark.svg" alt="" class="empty-mark">
-          <h3>Search across your local second brain</h3>
-          <p>Try natural-language questions or exact keywords. Everything runs offline on your machine.</p>
+          <h3 data-i18n="emptyTitle">Search across your local second brain</h3>
+          <p data-i18n="emptyDesc">Try natural-language questions, keywords, or filters like source:note ext:md since:7d.</p>
           <div class="sample-chips" id="sampleChips">
             <button type="button" class="chip" data-query="怎么保护个人数据不被上传">怎么保护个人数据不被上传</button>
             <button type="button" class="chip" data-query="how to make react faster">how to make react faster</button>
             <button type="button" class="chip" data-query="向量数据库">向量数据库</button>
-            <button type="button" class="chip" data-query="rust ownership">rust ownership</button>
+            <button type="button" class="chip" data-query="ext:md 咖啡">ext:md 咖啡</button>
           </div>
+          <section class="recent-section hidden" id="recentSection">
+            <h4 class="recent-heading" data-i18n="recentHeading">Recent Memories</h4>
+            <div class="recent-grid" id="recentList"></div>
+          </section>
         </div>
         <div class="results-list" id="resultsList"></div>
       </section>
@@ -229,13 +240,17 @@
           <span class="badge source" id="previewSourceBadge"></span>
         </div>
         <div class="modal-actions">
-          <button type="button" class="btn-secondary btn-compact" id="previewOpenBtn">Open file</button>
+          <button type="button" class="btn-secondary btn-compact hidden" id="previewModeBtn">Raw</button>
+          <button type="button" class="btn-secondary btn-compact" id="previewCopyBtn" data-i18n="copy">Copy</button>
+          <button type="button" class="btn-danger-soft btn-compact hidden" id="previewDeleteBtn" data-i18n="delete">Delete</button>
+          <button type="button" class="btn-secondary btn-compact" id="previewOpenBtn" data-i18n="openFile">Open file</button>
           <button type="button" class="btn-ghost" id="previewCloseBtn" title="Close (Esc)">×</button>
         </div>
       </div>
       <div class="modal-path" id="previewPath"></div>
       <div class="modal-body" id="previewBody">
         <img class="preview-image hidden" id="previewImage" alt="Screenshot preview">
+        <div class="preview-markdown hidden" id="previewMarkdown"></div>
         <pre class="preview-text" id="previewText"></pre>
       </div>
     </div>

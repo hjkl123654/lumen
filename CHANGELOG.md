@@ -2,6 +2,19 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.2.0] - 2026-12-20
+
+### Added
+- **Search Syntax & Precision Upgrades**: Inline filters (`source:`, `ext:`, `since:` / `24h`, `7d`, `30d`), multi-term FTS5 `AND`-first ranking, filename/title matching, filter-only `recent` mode, and adaptive semantic tail-noise filtering for dense embedding models like `multilingual-e5-small`.
+- **Recent Memories Timeline & CLI**: New `GET /api/recent` endpoint, homepage Recent Memories card grid with time-range selector, and `lumen recent` CLI command.
+- **Safe In-App Markdown Preview & Note Deletion**: Reads original un-chunked UTF-8 text (no 120-char overlap), renders Markdown safely with pure DOM APIs (`Rendered` / `Raw` toggle + `Copy`), and adds confirmed `DELETE /api/doc` restricted strictly to built-in Quick Notes and clipboard logs.
+- **Bilingual Web UI (EN / 中文)**: One-click language toggle in the sidebar persisted in `localStorage`.
+- **Documentation**: Added comparison table (*Why Lumen?*) and updated search/CLI guides in both English and Chinese READMEs.
+
+### Fixed
+- Cross-version `node --test` discovery in `package.json` for Node 22/24 CI matrices.
+- Lazy-initialized Windows OCR test skip guards on runners without OCR language packs.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

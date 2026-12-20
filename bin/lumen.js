@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getAllFolders, getScreenshotFolders, startLumenServer } from '../src/app.js';
-import { createOcr } from '../src/capture/ocr.js';
+import { createOcr, isImage } from '../src/capture/ocr.js';
 import {
   DEFAULT_OLLAMA_URL,
   detectScreenshotFolders,
@@ -11,6 +11,7 @@ import {
   isLoopbackUrl,
   loadConfig,
   normalizePath,
+  pathKey,
   samePath,
   saveConfig,
 } from '../src/config.js';
@@ -19,7 +20,7 @@ import { Indexer } from '../src/indexer.js';
 import { checkOllama } from '../src/llm/ollama.js';
 import { askMemory, askMemoryStream } from '../src/llm/qa.js';
 import { loadPlugins } from '../src/plugins.js';
-import { hybridSearch } from '../src/search.js';
+import { hybridSearch, parseSince } from '../src/search.js';
 import { Store } from '../src/store.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -35,8 +36,10 @@ Usage:
   lumen remove <dir>                     Remove a folder from index
   lumen folders                          List indexed folders
   lumen index                            Index all folders (and enabled screenshots) and exit
-  lumen search <query...> [--limit N] [--json]
-                                         Search indexed files from CLI
+  lumen search <query...> [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]
+                                         Search indexed files (also supports source:/ext:/since: inline)
+  lumen recent [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]
+                                         List recently modified memories
   lumen ask <question...> [--model NAME] [--max-sources N] [--summarize] [--json]
                                          Ask local Ollama with citations from your memory
   lumen llm [status]                     Check local Ollama connection & installed models
@@ -77,7 +80,10 @@ function parseFlags(args) {
       a === '--folder' ||
       a === '--model' ||
       a === '--ollama-url' ||
-      a === '--max-sources'
+      a === '--max-sources' ||
+      a === '--source' ||
+      a === '--ext' ||
+      a === '--since'
     ) {
       const val = args[++i];
       if (val === undefined) {
@@ -91,7 +97,10 @@ function parseFlags(args) {
       a.startsWith('--folder=') ||
       a.startsWith('--model=') ||
       a.startsWith('--ollama-url=') ||
-      a.startsWith('--max-sources=')
+      a.startsWith('--max-sources=') ||
+      a.startsWith('--source=') ||
+      a.startsWith('--ext=') ||
+      a.startsWith('--since=')
     ) {
       const eq = a.indexOf('=');
       flags[a.slice(2, eq)] = a.slice(eq + 1);
@@ -229,13 +238,33 @@ async function cmdIndex() {
   }
 }
 
+function makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir }) {
+  const isUnder = (filePath, dir) => {
+    if (!dir) return false;
+    const fk = pathKey(filePath);
+    const dk = pathKey(dir);
+    const prefix = dk.endsWith(path.sep) ? dk : dk + path.sep;
+    return fk === dk || fk.startsWith(prefix);
+  };
+  return (docPath, ext) => {
+    if (isImage(docPath) || isImage(`x${ext || ''}`)) return 'screenshot';
+    if (isUnder(docPath, clipboardDir)) return 'clipboard';
+    if (isUnder(docPath, pluginsDataDir)) return 'plugin';
+    if (isUnder(docPath, notesDir)) return 'note';
+    return 'file';
+  };
+}
+
 async function cmdSearch(queryParts, flags) {
   const query = queryParts.join(' ').trim();
-  if (!query) throw new Error('Usage: lumen search <query...> [--limit N] [--json]');
+  const hasFilters = Boolean(flags.source || flags.ext || flags.since);
+  if (!query && !hasFilters) {
+    throw new Error('Usage: lumen search <query...> [--limit N] [--source S] [--ext EXT] [--since 7d] [--json]');
+  }
   const limit = flags.limit !== undefined ? Number(flags.limit) : 10;
   if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
 
-  const { modelsDir, dbPath } = ensureHome();
+  const { notesDir, clipboardDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
   const config = loadConfig();
   const store = new Store(dbPath);
   const embedder = await createEmbedder({
@@ -245,7 +274,18 @@ async function cmdSearch(queryParts, flags) {
     allowDownload: false,
   });
 
-  const res = await hybridSearch({ store, embedder, query, limit });
+  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const sinceMs = flags.since ? parseSince(flags.since) : null;
+  const res = await hybridSearch({
+    store,
+    embedder,
+    query,
+    limit,
+    source: flags.source || null,
+    ext: flags.ext || null,
+    sinceMs,
+    resolveSource,
+  });
   store.close();
 
   if (flags.json) {
@@ -260,9 +300,60 @@ async function cmdSearch(queryParts, flags) {
   }
   for (let i = 0; i < res.results.length; i++) {
     const r = res.results[i];
-    console.log(`${i + 1}. ${r.title} [${r.matchedBy.join('+')}] (score: ${r.score})`);
+    const simTag = r.similarity !== undefined ? ` sim=${r.similarity}` : '';
+    console.log(`${i + 1}. ${r.title} [${r.source} · ${r.matchedBy.join('+')}] (score: ${r.score}${simTag})`);
     console.log(`   ${r.path}`);
     console.log(`   ${r.snippet}\n`);
+  }
+}
+
+async function cmdRecent(flags) {
+  const limit = flags.limit !== undefined ? Number(flags.limit) : 12;
+  if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
+
+  const { notesDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
+  const store = new Store(dbPath);
+  const resolveSource = makeSourceResolver({ notesDir, clipboardDir, pluginsDataDir });
+  const sinceMs = flags.since ? parseSince(flags.since) : null;
+  const sourceFilter = flags.source ? String(flags.source).trim().toLowerCase() : null;
+  const fetchLimit = sourceFilter ? Math.min(50, limit * 3) : limit;
+
+  let rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: flags.ext || null }).map((row) => {
+    const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
+    return {
+      docId: row.docId,
+      title: row.title,
+      path: row.path,
+      ext: row.ext,
+      mtime: row.mtime,
+      source: resolveSource(row.path, row.ext),
+      snippet: clean.length > 180 ? `${clean.slice(0, 180)}…` : clean,
+    };
+  });
+  store.close();
+
+  if (sourceFilter) {
+    rows = rows.filter((r) => r.source === sourceFilter);
+  }
+  rows = rows.slice(0, limit);
+
+  if (flags.json) {
+    console.log(JSON.stringify({ results: rows }, null, 2));
+    return;
+  }
+
+  console.log(`Recent memories: ${rows.length}\n`);
+  if (rows.length === 0) {
+    console.log('No documents found.');
+    return;
+  }
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const dateStr = r.mtime ? new Date(r.mtime).toISOString().slice(0, 16).replace('T', ' ') : '';
+    console.log(`${i + 1}. ${r.title} [${r.source}] (${dateStr})`);
+    console.log(`   ${r.path}`);
+    if (r.snippet) console.log(`   ${r.snippet}`);
+    console.log('');
   }
 }
 
@@ -611,6 +702,8 @@ async function main() {
     await cmdIndex();
   } else if (cmd === 'search') {
     await cmdSearch(rest, flags);
+  } else if (cmd === 'recent') {
+    await cmdRecent(flags);
   } else if (cmd === 'ask') {
     await cmdAsk(rest, flags);
   } else if (cmd === 'llm') {

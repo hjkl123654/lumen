@@ -51,12 +51,134 @@
   const previewText = document.getElementById('previewText');
   const previewOpenBtn = document.getElementById('previewOpenBtn');
   const previewCloseBtn = document.getElementById('previewCloseBtn');
+  const previewModeBtn = document.getElementById('previewModeBtn');
+  const previewCopyBtn = document.getElementById('previewCopyBtn');
+  const previewDeleteBtn = document.getElementById('previewDeleteBtn');
+  const previewMarkdown = document.getElementById('previewMarkdown');
+  const langToggleBtn = document.getElementById('langToggleBtn');
+  const sinceSelect = document.getElementById('sinceSelect');
+  const recentSection = document.getElementById('recentSection');
+  const recentList = document.getElementById('recentList');
 
+  const I18N = {
+    en: {
+      folders: 'Indexed Folders',
+      reindex: 'Reindex',
+      add: 'Add',
+      autoCapture: 'Auto Capture',
+      screenshotOcr: 'Screenshot OCR',
+      clipboardMemory: 'Clipboard Memory',
+      clipboardNotice: 'Passwords & API keys are filtered automatically; data never leaves this device.',
+      localAi: 'Local AI (Ollama)',
+      quickNote: 'Quick Note',
+      notePlaceholder: 'Capture a thought, snippet, or reminder locally...',
+      save: 'Save',
+      memoryStatus: 'Memory Status',
+      docs: 'Docs',
+      chunks: 'Chunks',
+      vectors: 'Vectors',
+      downloadModel: 'Download model (~120MB)',
+      searchPlaceholder: 'Ask your memory anything... (source:note ext:md since:7d)',
+      askAi: '✨ Ask AI',
+      summarize: 'Summarize',
+      stop: 'Stop',
+      filterAll: 'All',
+      filterFiles: 'Files',
+      filterNotes: 'Notes',
+      filterScreenshots: 'Screenshots',
+      filterClipboard: 'Clipboard',
+      filterPlugins: 'Plugins',
+      sinceAny: 'Any time',
+      since24h: '24h',
+      since7d: '7d',
+      since30d: '30d',
+      emptyTitle: 'Search across your local second brain',
+      emptyDesc: 'Try natural-language questions, keywords, or filters like source:note ext:md since:7d.',
+      recentHeading: 'Recent Memories',
+      copy: 'Copy',
+      delete: 'Delete',
+      confirmDelete: 'Confirm?',
+      openFile: 'Open file',
+      preview: 'Preview',
+      langSwitch: '中文',
+      noResults: 'No matching documents found. Try another query or add more folders.',
+      raw: 'Raw',
+      rendered: 'Rendered',
+    },
+    zh: {
+      folders: '已索引文件夹',
+      reindex: '重建索引',
+      add: '添加',
+      autoCapture: '自动记忆',
+      screenshotOcr: '截图 OCR 识别',
+      clipboardMemory: '剪贴板记忆',
+      clipboardNotice: '已自动过滤密码与 API 密钥；所有数据仅保留在本机。',
+      localAi: '本地 AI (Ollama)',
+      quickNote: '随手记',
+      notePlaceholder: '随时记录一条想法、片段或待办（仅存本地）…',
+      save: '保存',
+      memoryStatus: '记忆状态',
+      docs: '文档',
+      chunks: '分块',
+      vectors: '向量',
+      downloadModel: '下载本地模型 (~120MB)',
+      searchPlaceholder: '向你的第二大脑提问…（支持 source:note ext:md since:7d）',
+      askAi: '✨ 问 AI',
+      summarize: '总结',
+      stop: '停止',
+      filterAll: '全部',
+      filterFiles: '文件',
+      filterNotes: '笔记',
+      filterScreenshots: '截图',
+      filterClipboard: '剪贴板',
+      filterPlugins: '插件',
+      sinceAny: '不限时间',
+      since24h: '24 小时',
+      since7d: '7 天',
+      since30d: '30 天',
+      emptyTitle: '搜索你的本地第二大脑',
+      emptyDesc: '试试自然语言提问、关键词，或行内筛选 source:note ext:md since:7d。',
+      recentHeading: '最近记忆',
+      copy: '复制',
+      delete: '删除',
+      confirmDelete: '确认删除？',
+      openFile: '打开文件',
+      preview: '预览',
+      langSwitch: 'EN',
+      noResults: '未找到匹配文档，试试换个关键词或添加更多文件夹。',
+      raw: '原文',
+      rendered: '渲染',
+    },
+  };
+
+  let currentLang = localStorage.getItem('lumen_lang') === 'zh' ? 'zh' : 'en';
   let currentResults = [];
   let selectedIndex = -1;
   let activeSource = '';
+  let activeSince = '';
   let previewDoc = null;
+  let previewRenderMode = 'rendered';
+  let deleteArmed = false;
   let searchTimer = null;
+
+  function t(key) {
+    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || key;
+  }
+
+  function applyLanguage() {
+    document.documentElement.lang = currentLang === 'zh' ? 'zh-CN' : 'en';
+    document.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      if (key) el.textContent = t(key);
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-placeholder');
+      if (key) el.setAttribute('placeholder', t(key));
+    });
+    langToggleBtn.textContent = t('langSwitch');
+    updatePreviewModeButton();
+    if (!deleteArmed) previewDeleteBtn.textContent = t('delete');
+  }
   let pollTimer = null;
   let aiAbort = null;
   let lastAiAnswerText = '';
@@ -296,6 +418,7 @@
     resultsList.replaceChildren();
     if (!searchInput.value.trim()) {
       emptyState.classList.remove('hidden');
+      loadRecentMemories();
       return;
     }
     emptyState.classList.add('hidden');
@@ -305,7 +428,7 @@
       card.className = 'result-card';
       const msg = document.createElement('p');
       msg.className = 'result-snippet';
-      msg.textContent = 'No matching documents found. Try another query or add more folders.';
+      msg.textContent = t('noResults');
       card.appendChild(msg);
       resultsList.appendChild(card);
       return;
@@ -372,7 +495,7 @@
       const previewBtn = document.createElement('button');
       previewBtn.type = 'button';
       previewBtn.className = 'btn-preview';
-      previewBtn.textContent = 'Preview';
+      previewBtn.textContent = t('preview');
       previewBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         openPreview(item.docId);
@@ -413,17 +536,171 @@
     });
   }
 
+  function appendInlineMarkdown(parent, text) {
+    const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
+    let last = 0;
+    let match;
+    while ((match = re.exec(text)) !== null) {
+      if (match.index > last) {
+        parent.appendChild(document.createTextNode(text.slice(last, match.index)));
+      }
+      const token = match[0];
+      if (token.startsWith('**') && token.endsWith('**')) {
+        const strong = document.createElement('strong');
+        strong.textContent = token.slice(2, -2);
+        parent.appendChild(strong);
+      } else if (token.startsWith('`') && token.endsWith('`')) {
+        const code = document.createElement('code');
+        code.textContent = token.slice(1, -1);
+        parent.appendChild(code);
+      } else {
+        const lm = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+        if (lm) {
+          const a = document.createElement('a');
+          a.textContent = lm[1];
+          a.href = lm[2];
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          parent.appendChild(a);
+        } else {
+          parent.appendChild(document.createTextNode(token));
+        }
+      }
+      last = match.index + token.length;
+    }
+    if (last < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(last)));
+    }
+  }
+
+  function renderMarkdownSafe(container, rawText) {
+    container.replaceChildren();
+    const lines = String(rawText || '').replace(/\r\n?/g, '\n').split('\n');
+    let inCode = false;
+    let codeLines = [];
+    let listEl = null;
+
+    const flushList = () => {
+      if (listEl) {
+        container.appendChild(listEl);
+        listEl = null;
+      }
+    };
+
+    for (const line of lines) {
+      if (line.trim().startsWith('```')) {
+        flushList();
+        if (!inCode) {
+          inCode = true;
+          codeLines = [];
+        } else {
+          inCode = false;
+          const pre = document.createElement('pre');
+          const code = document.createElement('code');
+          code.textContent = codeLines.join('\n');
+          pre.appendChild(code);
+          container.appendChild(pre);
+        }
+        continue;
+      }
+
+      if (inCode) {
+        codeLines.push(line);
+        continue;
+      }
+
+      const trimmed = line.trim();
+      if (!trimmed) {
+        flushList();
+        continue;
+      }
+
+      const hm = line.match(/^(#{1,3})\s+(.+)$/);
+      if (hm) {
+        flushList();
+        const tag = `h${hm[1].length}`;
+        const h = document.createElement(tag);
+        appendInlineMarkdown(h, hm[2]);
+        container.appendChild(h);
+        continue;
+      }
+
+      const lm = line.match(/^\s*[-*]\s+(.+)$/);
+      if (lm) {
+        if (!listEl) listEl = document.createElement('ul');
+        const li = document.createElement('li');
+        appendInlineMarkdown(li, lm[1]);
+        listEl.appendChild(li);
+        continue;
+      }
+
+      flushList();
+      const p = document.createElement('p');
+      appendInlineMarkdown(p, line);
+      container.appendChild(p);
+    }
+
+    flushList();
+    if (inCode && codeLines.length > 0) {
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.appendChild(code);
+      container.appendChild(pre);
+    }
+  }
+
+  function isMarkdownDoc(doc) {
+    const ext = String(doc?.ext || '').toLowerCase();
+    return ext === '.md' || ext === '.markdown';
+  }
+
+  function updatePreviewModeButton() {
+    if (!previewDoc || !isMarkdownDoc(previewDoc)) {
+      previewModeBtn.classList.add('hidden');
+      return;
+    }
+    previewModeBtn.classList.remove('hidden');
+    previewModeBtn.textContent = previewRenderMode === 'rendered' ? t('raw') : t('rendered');
+  }
+
+  function renderPreviewContent() {
+    if (!previewDoc) return;
+    const raw = previewDoc.text || '(No extracted text content)';
+    if (isMarkdownDoc(previewDoc) && previewRenderMode === 'rendered') {
+      renderMarkdownSafe(previewMarkdown, raw);
+      previewMarkdown.classList.remove('hidden');
+      previewText.classList.add('hidden');
+    } else {
+      previewText.textContent = raw;
+      previewText.classList.remove('hidden');
+      previewMarkdown.classList.add('hidden');
+    }
+    updatePreviewModeButton();
+  }
+
   function closePreview() {
     previewModal.classList.add('hidden');
     previewDoc = null;
+    deleteArmed = false;
+    previewDeleteBtn.classList.remove('confirming');
+    previewDeleteBtn.textContent = t('delete');
   }
 
   async function openPreview(docId) {
     if (!docId) return;
+    deleteArmed = false;
+    previewDeleteBtn.classList.remove('confirming');
+    previewDeleteBtn.classList.add('hidden');
+    previewDeleteBtn.textContent = t('delete');
+    previewModeBtn.classList.add('hidden');
+    previewMarkdown.classList.add('hidden');
+    previewMarkdown.replaceChildren();
     previewTitle.textContent = 'Loading…';
     previewSourceBadge.textContent = '';
     previewPath.textContent = '';
     previewText.textContent = '';
+    previewText.classList.remove('hidden');
     previewImage.classList.add('hidden');
     previewImage.removeAttribute('src');
     previewModal.classList.remove('hidden');
@@ -433,17 +710,67 @@
       if (!res.ok) throw new Error(`Failed to load document (${res.status})`);
       const doc = await res.json();
       previewDoc = doc;
+      previewRenderMode = isMarkdownDoc(doc) ? 'rendered' : 'raw';
       previewTitle.textContent = doc.title || 'Untitled';
       previewSourceBadge.textContent = doc.source || 'file';
       previewPath.textContent = doc.path || '';
+      previewDeleteBtn.classList.toggle('hidden', !doc.canDelete);
       if (doc.isImage) {
         previewImage.src = `/api/thumb?docId=${encodeURIComponent(doc.docId)}`;
         previewImage.classList.remove('hidden');
       }
-      previewText.textContent = doc.text || '(No extracted text content)';
+      renderPreviewContent();
     } catch (err) {
       previewTitle.textContent = 'Preview unavailable';
       previewText.textContent = err?.message || String(err);
+    }
+  }
+
+  async function loadRecentMemories() {
+    try {
+      const params = new URLSearchParams({ limit: '12' });
+      if (activeSource) params.set('source', activeSource);
+      if (activeSince) params.set('since', activeSince);
+      const data = await fetch(`/api/recent?${params.toString()}`).then((r) => r.json());
+      const items = data.results || [];
+      recentList.replaceChildren();
+      if (items.length === 0) {
+        recentSection.classList.add('hidden');
+        return;
+      }
+      recentSection.classList.remove('hidden');
+      for (const item of items) {
+        const card = document.createElement('article');
+        card.className = 'recent-card';
+
+        const top = document.createElement('div');
+        top.className = 'recent-card-top';
+        const title = document.createElement('span');
+        title.className = 'recent-card-title';
+        title.textContent = item.title || 'Untitled';
+        const srcBadge = document.createElement('span');
+        srcBadge.className = 'badge source';
+        srcBadge.textContent = item.source || 'file';
+        top.append(title, srcBadge);
+
+        const snip = document.createElement('p');
+        snip.className = 'recent-card-snippet';
+        snip.textContent = item.snippet || '';
+
+        const meta = document.createElement('div');
+        meta.className = 'recent-card-meta';
+        const extSpan = document.createElement('span');
+        extSpan.textContent = item.ext || '';
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = formatRelativeTime(item.mtime);
+        meta.append(extSpan, timeSpan);
+
+        card.append(top, snip, meta);
+        card.addEventListener('click', () => openPreview(item.docId));
+        recentList.appendChild(card);
+      }
+    } catch {
+      recentSection.classList.add('hidden');
     }
   }
 
@@ -702,8 +1029,10 @@
       renderResults({ mode: modePill.textContent.toLowerCase(), tookMs: 0, results: [] });
       return;
     }
-    const sourceParam = activeSource ? `&source=${encodeURIComponent(activeSource)}` : '';
-    const payload = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=20${sourceParam}`).then((r) => r.json());
+    const params = new URLSearchParams({ q, limit: '20' });
+    if (activeSource) params.set('source', activeSource);
+    if (activeSince) params.set('since', activeSince);
+    const payload = await fetch(`/api/search?${params.toString()}`).then((r) => r.json());
     renderResults(payload);
   }
 
@@ -714,10 +1043,18 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !previewModal.classList.contains('hidden')) {
-      e.preventDefault();
-      closePreview();
-      return;
+    if (e.key === 'Escape') {
+      if (!previewModal.classList.contains('hidden')) {
+        e.preventDefault();
+        closePreview();
+        return;
+      }
+      if (document.activeElement === searchInput && searchInput.value) {
+        e.preventDefault();
+        searchInput.value = '';
+        runSearch();
+        return;
+      }
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
@@ -862,7 +1199,21 @@
         p.classList.toggle('active', p === pill);
       });
       if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
     });
+  });
+
+  sinceSelect.addEventListener('change', () => {
+    activeSince = sinceSelect.value || '';
+    if (searchInput.value.trim()) runSearch();
+    else loadRecentMemories();
+  });
+
+  langToggleBtn.addEventListener('click', () => {
+    currentLang = currentLang === 'en' ? 'zh' : 'en';
+    localStorage.setItem('lumen_lang', currentLang);
+    applyLanguage();
+    if (searchInput.value.trim()) runSearch();
   });
 
   previewCloseBtn.addEventListener('click', closePreview);
@@ -872,8 +1223,46 @@
   previewOpenBtn.addEventListener('click', () => {
     if (previewDoc) openResult(previewDoc);
   });
+  previewModeBtn.addEventListener('click', () => {
+    previewRenderMode = previewRenderMode === 'rendered' ? 'raw' : 'rendered';
+    renderPreviewContent();
+  });
+  previewCopyBtn.addEventListener('click', async () => {
+    if (!previewDoc?.text) return;
+    try {
+      await navigator.clipboard.writeText(previewDoc.text);
+      previewCopyBtn.textContent = '✓';
+      setTimeout(() => { previewCopyBtn.textContent = t('copy'); }, 1200);
+    } catch {
+      previewCopyBtn.textContent = t('copy');
+    }
+  });
+  previewDeleteBtn.addEventListener('click', async () => {
+    if (!previewDoc?.canDelete) return;
+    if (!deleteArmed) {
+      deleteArmed = true;
+      previewDeleteBtn.classList.add('confirming');
+      previewDeleteBtn.textContent = t('confirmDelete');
+      return;
+    }
+    const id = previewDoc.docId;
+    try {
+      await apiJson(`/api/doc?docId=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        body: '{}',
+      });
+      closePreview();
+      await refreshStatus();
+      if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
+    } catch (err) {
+      previewTitle.textContent = err.message;
+    }
+  });
 
+  applyLanguage();
   runSplash();
   refreshStatus();
   refreshLlmStatus();
+  loadRecentMemories();
 })();

@@ -1,4 +1,60 @@
 const RRF_K = 60;
+const VALID_SOURCES = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
+
+export function parseSince(raw, nowMs = Date.now()) {
+  if (raw === null || raw === undefined) return null;
+  const s = String(raw).trim().toLowerCase();
+  if (!s) return null;
+  const match = s.match(/^(\d+)([hd])$/);
+  if (!match) return null;
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const unitMs = match[2] === 'h' ? 3600 * 1000 : 24 * 3600 * 1000;
+  return nowMs - value * unitMs;
+}
+
+export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
+  const tokens = String(rawQuery || '').trim().split(/\s+/).filter(Boolean);
+  const textParts = [];
+  let source = null;
+  let ext = null;
+  let sinceMs = null;
+  let sinceRaw = null;
+
+  for (const tok of tokens) {
+    const m = tok.match(/^([a-zA-Z]+):(.+)$/);
+    if (m) {
+      const key = m[1].toLowerCase();
+      const val = m[2].trim();
+      if ((key === 'source' || key === 'type') && VALID_SOURCES.has(val.toLowerCase())) {
+        source = val.toLowerCase();
+        continue;
+      }
+      if (key === 'ext' && val) {
+        const lower = val.toLowerCase();
+        ext = lower.startsWith('.') ? lower : `.${lower}`;
+        continue;
+      }
+      if (key === 'since' || key === 'after') {
+        const parsedMs = parseSince(val, nowMs);
+        if (parsedMs !== null) {
+          sinceMs = parsedMs;
+          sinceRaw = val.toLowerCase();
+          continue;
+        }
+      }
+    }
+    textParts.push(tok);
+  }
+
+  return {
+    text: textParts.join(' '),
+    source,
+    ext,
+    sinceMs,
+    sinceRaw,
+  };
+}
 
 function makeSnippet(text, terms) {
   const clean = String(text || '').replace(/\s+/g, ' ').trim();
@@ -45,12 +101,46 @@ function topSemanticChunks(vecCache, queryVec, limit = 50) {
   }
 
   scored.sort((a, b) => b.sim - a.sim);
-  return scored.slice(0, limit);
+  const top = scored.slice(0, limit);
+  if (top.length === 0) return [];
+
+  // Suppress low-relevance semantic tail noise (especially for dense models like e5-small in 0.72-0.89 range)
+  const topSim = top[0].sim;
+  return top.filter((hit) => {
+    if (hit.sim < 0.05) return false;
+    if (topSim > 0.7 && hit.sim < topSim - 0.075) return false;
+    return true;
+  });
 }
 
-export async function hybridSearch({ store, embedder, query, limit = 20, includeText = false }) {
+export async function hybridSearch({
+  store,
+  embedder,
+  query,
+  limit = 20,
+  includeText = false,
+  ext = null,
+  sinceMs = null,
+  source = null,
+  resolveSource = null,
+}) {
   const t0 = performance.now();
-  const trimmed = String(query || '').trim();
+  const parsed = parseSearchQuery(query);
+  const normExt = ext
+    ? (String(ext).trim().toLowerCase().startsWith('.') ? String(ext).trim().toLowerCase() : `.${String(ext).trim().toLowerCase()}`)
+    : parsed.ext;
+  const effectiveSinceMs = Number.isFinite(sinceMs) ? sinceMs : parsed.sinceMs;
+  const effectiveSinceRaw = parsed.sinceRaw || null;
+  const normSource = source && VALID_SOURCES.has(String(source).trim().toLowerCase())
+    ? String(source).trim().toLowerCase()
+    : parsed.source;
+
+  const filters = {
+    source: normSource,
+    ext: normExt,
+    since: effectiveSinceRaw,
+  };
+
   const vecCache = store.getVectorCache();
   const canSemantic = Boolean(
     embedder &&
@@ -59,22 +149,67 @@ export async function hybridSearch({ store, embedder, query, limit = 20, include
     vecCache.ids.length > 0
   );
 
-  if (!trimmed) {
+  const hasFilters = Boolean(normSource || normExt || Number.isFinite(effectiveSinceMs));
+
+  if (!parsed.text) {
+    if (!hasFilters) {
+      return {
+        mode: canSemantic ? 'hybrid' : 'keyword',
+        tookMs: Math.max(1, Math.round(performance.now() - t0)),
+        filters,
+        results: [],
+      };
+    }
+
+    const fetchLimit = normSource && resolveSource ? Math.min(50, limit * 3) : limit;
+    const recentRows = store.listRecent({
+      limit: fetchLimit,
+      sinceMs: effectiveSinceMs,
+      ext: normExt,
+    });
+    let mapped = recentRows.map((row) => {
+      const item = {
+        docId: row.docId,
+        path: row.path,
+        title: row.title,
+        ext: row.ext,
+        mtime: row.mtime,
+        score: 1,
+        matchedBy: ['recent'],
+        snippet: makeSnippet(row.text, []),
+        terms: [],
+      };
+      if (resolveSource) {
+        item.source = resolveSource(row.path, row.ext);
+      }
+      if (includeText) {
+        item.chunkId = row.chunkId;
+        item.text = row.text;
+      }
+      return item;
+    });
+    if (normSource && resolveSource) {
+      mapped = mapped.filter((r) => r.source === normSource).slice(0, limit);
+    } else {
+      mapped = mapped.slice(0, limit);
+    }
+
     return {
-      mode: canSemantic ? 'hybrid' : 'keyword',
-      tookMs: Math.round(performance.now() - t0),
-      results: [],
+      mode: 'recent',
+      tookMs: Math.max(1, Math.round(performance.now() - t0)),
+      filters,
+      results: mapped,
     };
   }
 
-  const terms = trimmed.split(/\s+/).filter(Boolean);
-  const kwRows = store.keywordSearch(trimmed, 50);
+  const terms = parsed.text.split(/\s+/).filter(Boolean);
+  const kwRows = store.keywordSearch(parsed.text, 50);
 
   let semHits = [];
   let usedSemantic = false;
   if (canSemantic) {
     try {
-      const [qVec] = await embedder.embed([trimmed], 'query');
+      const [qVec] = await embedder.embed([parsed.text], 'query');
       semHits = topSemanticChunks(vecCache, qVec, 50);
       usedSemantic = semHits.length > 0;
     } catch {
@@ -91,6 +226,7 @@ export async function hybridSearch({ store, embedder, query, limit = 20, include
       row,
       score: 0,
       matchedBy: new Set(),
+      similarity: null,
     };
     entry.score += rrf;
     entry.matchedBy.add('keyword');
@@ -112,9 +248,11 @@ export async function hybridSearch({ store, embedder, query, limit = 20, include
         row,
         score: 0,
         matchedBy: new Set(),
+        similarity: null,
       };
       entry.score += rrf;
       entry.matchedBy.add('semantic');
+      entry.similarity = Number(hit.sim.toFixed(4));
       fused.set(hit.chunkId, entry);
     });
   }
@@ -128,14 +266,27 @@ export async function hybridSearch({ store, embedder, query, limit = 20, include
       bestByDoc.set(docId, entry);
     } else if (prev) {
       for (const m of entry.matchedBy) prev.matchedBy.add(m);
+      if (entry.similarity !== null && (prev.similarity === null || entry.similarity > prev.similarity)) {
+        prev.similarity = entry.similarity;
+      }
     }
   }
 
-  const sorted = [...bestByDoc.values()]
-    .sort((a, b) => b.score - a.score)
-    .slice(0, limit);
+  let sorted = [...bestByDoc.values()].sort((a, b) => b.score - a.score);
 
-  const results = sorted.map(({ row, score, matchedBy }) => {
+  if (normExt) {
+    sorted = sorted.filter(({ row }) => String(row.ext || '').toLowerCase() === normExt);
+  }
+  if (Number.isFinite(effectiveSinceMs)) {
+    sorted = sorted.filter(({ row }) => Number(row.mtime || 0) >= effectiveSinceMs);
+  }
+  if (normSource && resolveSource) {
+    sorted = sorted.filter(({ row }) => resolveSource(row.path, row.ext) === normSource);
+  }
+
+  sorted = sorted.slice(0, limit);
+
+  const results = sorted.map(({ row, score, matchedBy, similarity }) => {
     const item = {
       docId: row.docId,
       path: row.path,
@@ -147,6 +298,12 @@ export async function hybridSearch({ store, embedder, query, limit = 20, include
       snippet: makeSnippet(row.text, terms),
       terms,
     };
+    if (similarity !== null) {
+      item.similarity = similarity;
+    }
+    if (resolveSource) {
+      item.source = resolveSource(row.path, row.ext);
+    }
     if (includeText) {
       item.chunkId = row.chunkId;
       item.text = row.text;
@@ -157,6 +314,7 @@ export async function hybridSearch({ store, embedder, query, limit = 20, include
   return {
     mode: usedSemantic ? 'hybrid' : 'keyword',
     tookMs: Math.max(1, Math.round(performance.now() - t0)),
+    filters,
     results,
   };
 }

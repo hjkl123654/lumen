@@ -14,7 +14,7 @@ import {
 } from './config.js';
 import { checkOllama } from './llm/ollama.js';
 import { askMemory, askMemoryStream } from './llm/qa.js';
-import { hybridSearch } from './search.js';
+import { hybridSearch, parseSince } from './search.js';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -455,25 +455,56 @@ export function createServer({
         const q = url.searchParams.get('q') || '';
         const limitRaw = Number(url.searchParams.get('limit') || 20);
         const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 50) : 20;
-        const sourceFilter = String(url.searchParams.get('source') || '').trim().toLowerCase();
-        const validSources = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
-        const fetchLimit = sourceFilter && validSources.has(sourceFilter) ? Math.min(50, limit * 3) : limit;
+        const sourceParam = String(url.searchParams.get('source') || '').trim().toLowerCase() || null;
+        const extParam = String(url.searchParams.get('ext') || '').trim().toLowerCase() || null;
+        const sinceRaw = String(url.searchParams.get('since') || '').trim() || null;
+        const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
 
         const result = await hybridSearch({
           store,
           embedder: embedderRef.current,
           query: q,
-          limit: fetchLimit,
+          limit,
+          source: sourceParam,
+          ext: extParam,
+          sinceMs,
+          resolveSource,
         });
-        let mapped = result.results.map((r) => ({
-          ...r,
-          source: resolveSource(r.path, r.ext),
-        }));
-        if (sourceFilter && validSources.has(sourceFilter)) {
-          mapped = mapped.filter((r) => r.source === sourceFilter).slice(0, limit);
+        if (sinceRaw && !result.filters?.since) {
+          result.filters = { ...(result.filters || {}), since: sinceRaw.toLowerCase() };
         }
-        result.results = mapped;
         sendJson(res, 200, result);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/recent') {
+        const limitRaw = Number(url.searchParams.get('limit') || 12);
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 50) : 12;
+        const sourceParam = String(url.searchParams.get('source') || '').trim().toLowerCase();
+        const validSources = new Set(['file', 'note', 'screenshot', 'clipboard', 'plugin']);
+        const extParam = String(url.searchParams.get('ext') || '').trim().toLowerCase() || null;
+        const sinceRaw = String(url.searchParams.get('since') || '').trim();
+        const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
+
+        const fetchLimit = sourceParam && validSources.has(sourceParam) ? Math.min(50, limit * 3) : limit;
+        const rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam });
+        let mapped = rows.map((row) => {
+          const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
+          return {
+            docId: row.docId,
+            path: row.path,
+            title: row.title,
+            ext: row.ext,
+            size: row.size,
+            mtime: row.mtime,
+            source: resolveSource(row.path, row.ext),
+            snippet: clean.length > 220 ? `${clean.slice(0, 220)}…` : clean,
+          };
+        });
+        if (sourceParam && validSources.has(sourceParam)) {
+          mapped = mapped.filter((r) => r.source === sourceParam);
+        }
+        sendJson(res, 200, { results: mapped.slice(0, limit) });
         return;
       }
 
@@ -490,9 +521,37 @@ export function createServer({
           sendError(res, 404, 'Document not found');
           return;
         }
-        const chunks = store.db
-          .prepare('SELECT text FROM chunks WHERE doc_id = ? ORDER BY ord ASC')
-          .all(docId);
+        const source = resolveSource(doc.path, doc.ext);
+        const img = isImage(doc.path);
+        let text = null;
+
+        // Read original raw UTF-8 text when safe so multi-chunk docs don't show 120-char overlaps
+        if (!img && String(doc.ext || '').toLowerCase() !== '.pdf') {
+          try {
+            const stat = await fs.stat(doc.path);
+            if (stat.isFile() && stat.size <= 256 * 1024) {
+              const buf = await fs.readFile(doc.path);
+              const sampleLen = Math.min(buf.length, 8192);
+              let isBin = false;
+              for (let i = 0; i < sampleLen; i++) {
+                if (buf[i] === 0) { isBin = true; break; }
+              }
+              if (!isBin) {
+                text = buf.toString('utf8');
+              }
+            }
+          } catch {
+            text = null;
+          }
+        }
+
+        if (text === null) {
+          const chunks = store.db
+            .prepare('SELECT text FROM chunks WHERE doc_id = ? ORDER BY ord ASC')
+            .all(docId);
+          text = chunks.map((c) => c.text).join('\n\n');
+        }
+
         sendJson(res, 200, {
           docId: doc.id,
           title: doc.title,
@@ -500,10 +559,38 @@ export function createServer({
           ext: doc.ext,
           size: doc.size,
           mtime: doc.mtime,
-          source: resolveSource(doc.path, doc.ext),
-          isImage: isImage(doc.path),
-          text: chunks.map((c) => c.text).join('\n\n'),
+          source,
+          isImage: img,
+          canDelete: Boolean(source === 'note' || source === 'clipboard'),
+          text,
         });
+        return;
+      }
+
+      if (req.method === 'DELETE' && pathname === '/api/doc') {
+        const docId = Number(url.searchParams.get('docId'));
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const doc = store.db.prepare('SELECT id, path FROM documents WHERE id = ?').get(docId);
+        if (!doc) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const inNotes = Boolean(notesDir && isUnderDir(doc.path, notesDir));
+        const inClipboard = Boolean(clipboardDir && isUnderDir(doc.path, clipboardDir));
+        if (!inNotes && !inClipboard) {
+          sendError(res, 403, 'Only built-in Quick Notes and clipboard logs can be deleted');
+          return;
+        }
+        try {
+          await fs.unlink(doc.path);
+        } catch (err) {
+          if (err?.code !== 'ENOENT') throw err;
+        }
+        store.removeDocument(doc.path);
+        sendJson(res, 200, { deleted: true, docId: doc.id });
         return;
       }
 
