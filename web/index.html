@@ -73,9 +73,13 @@
     <aside class="sidebar">
       <div class="brand-header">
         <img src="/brand/wordmark.svg" alt="Lumen" class="sidebar-wordmark">
-        <select class="lang-select" id="langSelect" aria-label="Language" title="Language">
-          <option value="en">English</option>
-        </select>
+        <div class="brand-controls">
+          <button type="button" class="icon-mini-btn" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle theme">☀️</button>
+          <button type="button" class="icon-mini-btn" id="shortcutsBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+          <select class="lang-select" id="langSelect" aria-label="Language" title="Language">
+            <option value="en">English</option>
+          </select>
+        </div>
       </div>
 
       <section class="sidebar-section">
@@ -149,6 +153,7 @@
       <section class="sidebar-section">
         <div class="section-head">
           <h2 data-i18n="quickNote">Quick Note</h2>
+          <button type="button" class="btn-ghost" id="dailyNoteBtn" title="Open Today's Daily Note (D)" data-i18n="dailyNote">Today</button>
         </div>
         <form class="note-form" id="noteForm">
           <textarea id="noteInput" rows="4" placeholder="Capture a thought, snippet, or reminder locally..." data-i18n-placeholder="notePlaceholder"></textarea>
@@ -327,6 +332,28 @@
         <div class="graph-tooltip hidden" id="graphTooltip"></div>
       </div>
       <div class="graph-hint" data-i18n="graphHint">Drag nodes · Scroll to zoom · Click a node to preview</div>
+    </div>
+  </div>
+
+  <div class="drop-overlay hidden" id="dropOverlay" aria-hidden="true">
+    <div class="drop-card" data-i18n="dropHint">Drop .md / .txt notes or Lumen .json backup to import</div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsTitle">
+    <div class="modal-panel shortcuts-panel">
+      <div class="modal-head">
+        <h3 id="shortcutsTitle" data-i18n="shortcutsTitle">Keyboard Shortcuts</h3>
+        <button type="button" class="btn-ghost" id="shortcutsCloseBtn" title="Close (Esc)">×</button>
+      </div>
+      <ul class="shortcuts-list">
+        <li><span data-i18n="shortcutSearch">Focus search</span><kbd>Ctrl+K</kbd></li>
+        <li><span data-i18n="askAi">Ask AI</span><kbd>Ctrl+Enter</kbd></li>
+        <li><span data-i18n="shortcutGraph">Open Knowledge Graph</span><kbd>G</kbd></li>
+        <li><span data-i18n="shortcutDaily">Open Today's Daily Note</span><kbd>D</kbd></li>
+        <li><span data-i18n="save">Save</span><kbd>Ctrl+S</kbd></li>
+        <li><span data-i18n="shortcuts">Shortcuts</span><kbd>?</kbd></li>
+        <li><span data-i18n="close">Close</span><kbd>Esc</kbd></li>
+      </ul>
     </div>
   </div>
 

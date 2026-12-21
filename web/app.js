@@ -77,6 +77,12 @@
   const importBtn = document.getElementById('importBtn');
   const importFileInput = document.getElementById('importFileInput');
   const backupStatus = document.getElementById('backupStatus');
+  const themeToggleBtn = document.getElementById('themeToggleBtn');
+  const shortcutsBtn = document.getElementById('shortcutsBtn');
+  const shortcutsModal = document.getElementById('shortcutsModal');
+  const shortcutsCloseBtn = document.getElementById('shortcutsCloseBtn');
+  const dailyNoteBtn = document.getElementById('dailyNoteBtn');
+  const dropOverlay = document.getElementById('dropOverlay');
   const langSelect = document.getElementById('langSelect');
   const ocrLangSelect = document.getElementById('ocrLangSelect');
   const sinceSelect = document.getElementById('sinceSelect');
@@ -186,6 +192,15 @@
     pinnedOnly: '⭐ Pinned',
     saveAsNote: 'Save as note',
     savedAsNote: 'Saved to notes',
+    dailyNote: 'Today',
+    themeToggle: 'Toggle theme',
+    shortcuts: 'Shortcuts',
+    shortcutsTitle: 'Keyboard Shortcuts',
+    dropHint: 'Drop .md / .txt notes or Lumen .json backup to import',
+    droppedSaved: 'Imported {n} file(s)',
+    shortcutSearch: 'Focus search',
+    shortcutGraph: 'Open Knowledge Graph',
+    shortcutDaily: 'Open Today\'s Daily Note',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -719,7 +734,7 @@
   }
 
   function appendInlineMarkdown(parent, text) {
-    const re = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
+    const re = /(\[\[[^\]]+\]\]|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
     let last = 0;
     let match;
     while ((match = re.exec(text)) !== null) {
@@ -727,7 +742,23 @@
         parent.appendChild(document.createTextNode(text.slice(last, match.index)));
       }
       const token = match[0];
-      if (token.startsWith('**') && token.endsWith('**')) {
+      if (token.startsWith('[[') && token.endsWith(']]')) {
+        const inner = token.slice(2, -2);
+        const [rawTarget, rawAlias] = inner.split('|');
+        const target = (rawTarget || '').split('#')[0].trim();
+        const label = (rawAlias || rawTarget || '').trim();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'wikilink-btn';
+        btn.textContent = label;
+        btn.addEventListener('click', () => {
+          closePreview();
+          searchInput.value = target;
+          runSearch();
+          searchInput.focus();
+        });
+        parent.appendChild(btn);
+      } else if (token.startsWith('**') && token.endsWith('**')) {
         const strong = document.createElement('strong');
         strong.textContent = token.slice(2, -2);
         parent.appendChild(strong);
@@ -761,17 +792,27 @@
     let inCode = false;
     let codeLines = [];
     let listEl = null;
+    let listTag = null;
+    let quoteEl = null;
 
     const flushList = () => {
       if (listEl) {
         container.appendChild(listEl);
         listEl = null;
+        listTag = null;
+      }
+    };
+    const flushQuote = () => {
+      if (quoteEl) {
+        container.appendChild(quoteEl);
+        quoteEl = null;
       }
     };
 
     for (const line of lines) {
       if (line.trim().startsWith('```')) {
         flushList();
+        flushQuote();
         if (!inCode) {
           inCode = true;
           codeLines = [];
@@ -794,12 +835,21 @@
       const trimmed = line.trim();
       if (!trimmed) {
         flushList();
+        flushQuote();
+        continue;
+      }
+
+      if (/^(?:---+|\*\*\*+)$/.test(trimmed)) {
+        flushList();
+        flushQuote();
+        container.appendChild(document.createElement('hr'));
         continue;
       }
 
       const hm = line.match(/^(#{1,3})\s+(.+)$/);
       if (hm) {
         flushList();
+        flushQuote();
         const tag = `h${hm[1].length}`;
         const h = document.createElement(tag);
         appendInlineMarkdown(h, hm[2]);
@@ -807,22 +857,73 @@
         continue;
       }
 
+      const qm = line.match(/^\s*>\s?(.*)$/);
+      if (qm) {
+        flushList();
+        if (!quoteEl) quoteEl = document.createElement('blockquote');
+        const qp = document.createElement('p');
+        appendInlineMarkdown(qp, qm[1]);
+        quoteEl.appendChild(qp);
+        continue;
+      }
+
+      const tm = line.match(/^\s*[-*]\s+\[([ xX])\]\s*(.*)$/);
+      if (tm) {
+        flushQuote();
+        if (listTag !== 'ul') {
+          flushList();
+          listEl = document.createElement('ul');
+          listTag = 'ul';
+        }
+        const li = document.createElement('li');
+        li.className = 'md-task';
+        const cb = document.createElement('span');
+        cb.className = 'md-checkbox';
+        cb.textContent = tm[1].toLowerCase() === 'x' ? '☑' : '☐';
+        const label = document.createElement('span');
+        appendInlineMarkdown(label, tm[2]);
+        li.append(cb, label);
+        listEl.appendChild(li);
+        continue;
+      }
+
       const lm = line.match(/^\s*[-*]\s+(.+)$/);
       if (lm) {
-        if (!listEl) listEl = document.createElement('ul');
+        flushQuote();
+        if (listTag !== 'ul') {
+          flushList();
+          listEl = document.createElement('ul');
+          listTag = 'ul';
+        }
         const li = document.createElement('li');
         appendInlineMarkdown(li, lm[1]);
         listEl.appendChild(li);
         continue;
       }
 
+      const om = line.match(/^\s*\d+\.\s+(.+)$/);
+      if (om) {
+        flushQuote();
+        if (listTag !== 'ol') {
+          flushList();
+          listEl = document.createElement('ol');
+          listTag = 'ol';
+        }
+        const li = document.createElement('li');
+        appendInlineMarkdown(li, om[1]);
+        listEl.appendChild(li);
+        continue;
+      }
+
       flushList();
+      flushQuote();
       const p = document.createElement('p');
       appendInlineMarkdown(p, line);
       container.appendChild(p);
     }
 
     flushList();
+    flushQuote();
     if (inCode && codeLines.length > 0) {
       const pre = document.createElement('pre');
       const code = document.createElement('code');
@@ -1636,6 +1737,11 @@
         closePreview();
         return;
       }
+      if (!shortcutsModal.classList.contains('hidden')) {
+        e.preventDefault();
+        shortcutsModal.classList.add('hidden');
+        return;
+      }
       if (!graphModal.classList.contains('hidden')) {
         e.preventDefault();
         closeGraph();
@@ -1645,6 +1751,25 @@
         e.preventDefault();
         searchInput.value = '';
         runSearch();
+        return;
+      }
+    }
+    const activeTag = document.activeElement?.tagName;
+    const isTyping = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
+    if (!isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (e.key === '?') {
+        e.preventDefault();
+        shortcutsModal.classList.toggle('hidden');
+        return;
+      }
+      if (e.key.toLowerCase() === 'g') {
+        e.preventDefault();
+        openGraph();
+        return;
+      }
+      if (e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        openDailyNote();
         return;
       }
     }
@@ -2098,6 +2223,100 @@
     } finally {
       importBtn.disabled = false;
       importBtn.textContent = t('importBackup');
+    }
+  });
+
+  // ---------------- Theme Switcher, Daily Note, Shortcuts & Drag-Drop ----------------
+  function applyTheme(theme) {
+    const mode = theme === 'light' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = mode;
+    themeToggleBtn.textContent = mode === 'light' ? '🌙' : '☀️';
+    localStorage.setItem('lumen_theme', mode);
+  }
+  applyTheme(localStorage.getItem('lumen_theme') || 'dark');
+  themeToggleBtn.addEventListener('click', () => {
+    const cur = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+    applyTheme(cur === 'light' ? 'dark' : 'light');
+  });
+
+  shortcutsBtn.addEventListener('click', () => shortcutsModal.classList.remove('hidden'));
+  shortcutsCloseBtn.addEventListener('click', () => shortcutsModal.classList.add('hidden'));
+  shortcutsModal.addEventListener('click', (e) => {
+    if (e.target === shortcutsModal) shortcutsModal.classList.add('hidden');
+  });
+
+  async function openDailyNote() {
+    try {
+      const res = await apiJson('/api/daily', { method: 'POST', body: '{}' });
+      if (res?.docId) {
+        await openPreview(res.docId);
+        if (res.created && previewDoc?.canEdit) {
+          setPreviewEditing(true);
+        }
+        await refreshStatus();
+        loadTagCloud();
+        if (searchInput.value.trim()) runSearch();
+        else loadRecentMemories();
+      }
+    } catch (err) {
+      setBackupStatus(err?.message || String(err), true);
+    }
+  }
+  dailyNoteBtn.addEventListener('click', openDailyNote);
+
+  let dragDepth = 0;
+  window.addEventListener('dragenter', (e) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+    dragDepth++;
+    dropOverlay.classList.remove('hidden');
+  });
+  window.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer?.types?.includes('Files')) return;
+    e.preventDefault();
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (dragDepth > 0) dragDepth--;
+    if (dragDepth === 0) dropOverlay.classList.add('hidden');
+  });
+  window.addEventListener('drop', async (e) => {
+    dragDepth = 0;
+    dropOverlay.classList.add('hidden');
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (files.length === 0) return;
+    e.preventDefault();
+
+    let count = 0;
+    try {
+      for (const file of files.slice(0, 10)) {
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.json')) {
+          const payload = JSON.parse(await file.text());
+          const data = await apiJson('/api/import', {
+            method: 'POST',
+            body: JSON.stringify({ payload, dryRun: false }),
+          });
+          count += data.imported ?? 0;
+        } else if (lower.endsWith('.md') || lower.endsWith('.markdown') || lower.endsWith('.txt')) {
+          if (file.size <= 100 * 1024) {
+            const text = await file.text();
+            if (text.trim()) {
+              await apiJson('/api/notes', {
+                method: 'POST',
+                body: JSON.stringify({ text }),
+              });
+              count++;
+            }
+          }
+        }
+      }
+      setBackupStatus(t('droppedSaved', { n: count }), false);
+      await refreshStatus();
+      loadTagCloud();
+      if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
+    } catch (err) {
+      setBackupStatus(t('importFailed', { msg: err?.message || String(err) }), true);
     }
   });
 

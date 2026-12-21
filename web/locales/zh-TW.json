@@ -99,5 +99,14 @@
   "unpin": "已釘選",
   "pinnedOnly": "⭐ 僅看釘選",
   "saveAsNote": "存為筆記",
-  "savedAsNote": "已存為筆記"
+  "savedAsNote": "已存為筆記",
+  "dailyNote": "今日筆記",
+  "themeToggle": "切換明暗主題",
+  "shortcuts": "快速鍵",
+  "shortcutsTitle": "鍵盤快速鍵",
+  "dropHint": "拖放 .md / .txt 筆記或 Lumen .json 備份檔即可匯入",
+  "droppedSaved": "已匯入 {n} 個檔案",
+  "shortcutSearch": "聚焦搜尋框",
+  "shortcutGraph": "開啟知識圖譜",
+  "shortcutDaily": "開啟今日筆記"
 }

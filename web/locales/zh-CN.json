@@ -99,5 +99,14 @@
   "unpin": "已置顶",
   "pinnedOnly": "⭐ 仅看置顶",
   "saveAsNote": "存为笔记",
-  "savedAsNote": "已存为笔记"
+  "savedAsNote": "已存为笔记",
+  "dailyNote": "今日笔记",
+  "themeToggle": "切换明暗主题",
+  "shortcuts": "快捷键",
+  "shortcutsTitle": "键盘快捷键",
+  "dropHint": "拖放 .md / .txt 笔记或 Lumen .json 备份文件即可导入",
+  "droppedSaved": "已导入 {n} 个文件",
+  "shortcutSearch": "聚焦搜索框",
+  "shortcutGraph": "打开知识图谱",
+  "shortcutDaily": "打开今日笔记"
 }

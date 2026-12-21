@@ -99,5 +99,14 @@
   "unpin": "مثبّت",
   "pinnedOnly": "⭐ المثبّتة",
   "saveAsNote": "حفظ كملاحظة",
-  "savedAsNote": "تم الحفظ"
+  "savedAsNote": "تم الحفظ",
+  "dailyNote": "اليوم",
+  "themeToggle": "تبديل المظهر",
+  "shortcuts": "الاختصارات",
+  "shortcutsTitle": "اختصارات لوحة المفاتيح",
+  "dropHint": "أسقط ملاحظات .md / .txt أو نسخة .json احتياطية للاستيراد",
+  "droppedSaved": "تم استيراد {n} ملف(ات)",
+  "shortcutSearch": "التركيز على البحث",
+  "shortcutGraph": "فتح خريطة المعرفة",
+  "shortcutDaily": "فتح ملاحظة اليوم"
 }

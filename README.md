@@ -34,7 +34,7 @@
 - **🏷️ Automatic Tag Indexing (`tag:`) & In-App Editor** — Extracts YAML frontmatter & inline `#tags` (including CJK) with homepage Tag Cloud, `GET /api/tags`, `lumen tags`, MCP `list_tags`, and safe inline Markdown editing (`PUT /api/doc`) for built-in notes & clips.
 - **📦 Portable Backup & Restore (`lumen export` / `lumen import`)** — Export built-in memories (or `--all`) to a `lumen-export-v1` JSON backup and restore them with SHA-256 deduplication, `--dry-run` preview, `GET /api/export`, `POST /api/import`, and one-click Web UI buttons.
 - **📸 Multi-Language Screenshot OCR** *(opt-in)* — Native Windows WinRT (`Windows.Media.Ocr`), native macOS Vision (`scripts/ocr-worker.swift`), and `tesseract` fallback with BCP-47 mapping and CJK + Japanese kana spacing cleanup.
-- **⭐ Pinned Memories, Filter-Aware AI Q&A & `lumen doctor`** — Pin critical notes to the top (`POST /api/pin`, `is:pinned`, MCP `pin_memory`), save AI answers directly as local Markdown notes, run filter-aware RAG Q&A with in-app citation previews, and diagnose your setup with `lumen doctor`.
+- **📅 Daily Notes, Light/Dark Theme & Drag-Drop Import** — Open or create `daily-YYYY-MM-DD.md` (`Today` button, `D` shortcut, `lumen daily`, MCP `get_or_create_daily_note`), switch smoothly between cosmic dark & daylight light themes, drag-and-drop `.md`/`.txt` notes or `.json` backups, and browse rich safe Markdown (`[[wikilinks]]`, checkboxes, blockquotes, ordered lists).
 - **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas`, browser bookmarks HTML, RSS 2.0/Atom feeds, and Readwise/Kindle CSV highlights examples).
 - **🖥️ Zero-Dependency Core + Optional Electron Shell** — Runs as a fast local CLI/Web app with zero required runtime deps, plus an isolated optional [`desktop/`](desktop/README.md) wrapper (system tray + `Ctrl/Cmd+Shift+Space`).
 - **🔒 100% Local & Private** — Loopback-only HTTP server (`127.0.0.1`), `Host`/`Origin` validation, safe DOM rendering, and zero telemetry.
@@ -144,9 +144,10 @@ node bin/lumen.js export lumen-all.json --all
 node bin/lumen.js import lumen-backup.json --dry-run
 node bin/lumen.js import lumen-backup.json
 
-# Pin important memories & run diagnostics
+# Pin important memories, open Daily Note & run diagnostics
 node bin/lumen.js pin 1
 node bin/lumen.js search "is:pinned"
+node bin/lumen.js daily
 node bin/lumen.js doctor
 
 # Related memories for a document
@@ -188,7 +189,8 @@ See [`SECURITY.md`](SECURITY.md) for the full threat model.
 - [x] v0.6: Interactive Knowledge Graph, automatic `#tag` indexing (`tag:`), in-app note/clip editor (`PUT /api/doc`), native macOS Vision OCR (`scripts/ocr-worker.swift`), portable JSON export (`lumen export`) & Electron PNG tray icon
 - [x] v0.7: Portable backup restore (`lumen import`, SHA-256 dedupe, `--dry-run`), `GET /api/export`, `POST /api/import` & Web UI backup controls
 - [x] v0.8: Pinned Memories (`⭐`), filter-aware AI Q&A + save-as-note, `lumen doctor`, RSS/Atom & Readwise CSV plugins, rich demo tags/graph
-- [ ] v0.9: Tauri v2 packaging and automated release binaries
+- [x] v0.9: Daily Notes (`lumen daily`), Light/Dark theme, drag-drop import, rich safe Markdown, Node 24 zero-warning CI & automated tag Release assets (`release.yml`)
+- [ ] v1.0: Stable release, automated desktop binaries & Tauri v2 exploration
 
 ---
 

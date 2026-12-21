@@ -99,5 +99,14 @@
   "unpin": "Fijado",
   "pinnedOnly": "⭐ Fijados",
   "saveAsNote": "Guardar nota",
-  "savedAsNote": "Guardado"
+  "savedAsNote": "Guardado",
+  "dailyNote": "Hoy",
+  "themeToggle": "Cambiar tema",
+  "shortcuts": "Atajos",
+  "shortcutsTitle": "Atajos de teclado",
+  "dropHint": "Suelta notas .md / .txt o respaldo .json de Lumen",
+  "droppedSaved": "{n} archivo(s) importado(s)",
+  "shortcutSearch": "Enfocar búsqueda",
+  "shortcutGraph": "Abrir grafo de conocimiento",
+  "shortcutDaily": "Abrir nota diaria"
 }

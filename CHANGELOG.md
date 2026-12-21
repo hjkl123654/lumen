@@ -2,6 +2,16 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.9.0] - 2026-12-21
+
+### Added
+- **Daily Notes (`src/daily.js`, `POST /api/daily`, `lumen daily`)**: Idempotent `daily-YYYY-MM-DD.md` note template with `#daily` tag, sidebar **Today** button (`D` shortcut), auto-edit on creation, and MCP 9th tool `get_or_create_daily_note`.
+- **Daylight Light Theme & Shortcuts Modal**: One-click Light/Dark theme toggle persisted in `localStorage`, global keyboard shortcuts (`G` Graph, `D` Daily Note, `?` Shortcuts modal), and drag-and-drop import for `.md`/`.txt` notes and Lumen `.json` backups.
+- **Rich Safe Markdown Renderer**: Pure-DOM support for `[[wikilinks]]` (clickable in-app navigation), task checkboxes (`- [x]` / `- [ ]`), blockquotes (`>`), numbered lists (`1.`), and horizontal rules (`---`) with zero `innerHTML`.
+- **Automated Release Packaging (`.github/workflows/release.yml`)**: Automatically builds and attaches `lumen-web-clipper-vX.Y.Z.zip`, `lumen-ai-X.Y.Z.tgz`, and `SHA256SUMS.txt` on every `v*` tag push using changelog-extracted notes.
+- **Zero-Warning Node 24 CI & Version Parity Check**: Upgraded GitHub Actions to `actions/checkout@v6` and `actions/setup-node@v6`, added `concurrency` cancellation and `npm pack --dry-run` in `ci.yml`, and enforced version parity across `package.json`, `desktop/package.json`, and `extension/manifest.json` in `scripts/check-release.js`.
+- **Locale Expansion**: Added 9 new keys across all 10 UI locales (**110 keys each**).
+
 ## [0.8.0] - 2026-12-21
 
 ### Added

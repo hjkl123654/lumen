@@ -99,5 +99,14 @@
   "unpin": "Pinned",
   "pinnedOnly": "⭐ Pinned",
   "saveAsNote": "Save as note",
-  "savedAsNote": "Saved to notes"
+  "savedAsNote": "Saved to notes",
+  "dailyNote": "Today",
+  "themeToggle": "Toggle theme",
+  "shortcuts": "Shortcuts",
+  "shortcutsTitle": "Keyboard Shortcuts",
+  "dropHint": "Drop .md / .txt notes or Lumen .json backup to import",
+  "droppedSaved": "Imported {n} file(s)",
+  "shortcutSearch": "Focus search",
+  "shortcutGraph": "Open Knowledge Graph",
+  "shortcutDaily": "Open Today's Daily Note"
 }

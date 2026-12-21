@@ -219,7 +219,7 @@ test('HTTP server security, status, search, and quick note creation', async () =
       headers: {
         'Content-Type': 'application/json',
         Origin: extOrigin,
-        'X-Lumen-Clipper': '0.8.0',
+        'X-Lumen-Clipper': '0.9.0',
       },
       body: JSON.stringify({
         title: 'Clipped Article',
@@ -396,6 +396,34 @@ test('HTTP server security, status, search, and quick note creation', async () =
       body: JSON.stringify({ docId, pinned: false }),
     });
     assert.equal(extPinDenied.status, 403);
+
+    // Daily Note API & security guard
+    const daily1 = await fetch(`${baseUrl}/api/daily`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: '2026-12-21' }),
+    });
+    assert.equal(daily1.status, 201);
+    const daily1Json = await daily1.json();
+    assert.equal(daily1Json.created, true);
+    assert.equal(daily1Json.date, '2026-12-21');
+
+    const daily2 = await fetch(`${baseUrl}/api/daily`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: '2026-12-21' }),
+    });
+    assert.equal(daily2.status, 200);
+    const daily2Json = await daily2.json();
+    assert.equal(daily2Json.created, false);
+    assert.equal(daily2Json.docId, daily1Json.docId);
+
+    const extDailyDenied = await fetch(`${baseUrl}/api/daily`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: JSON.stringify({ date: '2026-12-21' }),
+    });
+    assert.equal(extDailyDenied.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();

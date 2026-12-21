@@ -16,6 +16,7 @@ const REQUIRED_FILES = [
   'CHANGELOG.md',
   'CODE_OF_CONDUCT.md',
   '.github/workflows/ci.yml',
+  '.github/workflows/release.yml',
   '.gitignore',
   'web/locales/manifest.json',
   'web/locales/en.json',
@@ -147,6 +148,18 @@ try {
   }
 } catch (err) {
   errors.push(`Invalid extension/manifest.json: ${err?.message || err}`);
+}
+
+// 6. Check version parity across package.json, desktop/package.json, and extension/manifest.json
+try {
+  const rootVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  const desktopVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8')).version;
+  const extVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension', 'manifest.json'), 'utf8')).version;
+  if (rootVer !== desktopVer || rootVer !== extVer) {
+    errors.push(`Version mismatch: package.json=${rootVer}, desktop/package.json=${desktopVer}, extension/manifest.json=${extVer}`);
+  }
+} catch (err) {
+  errors.push(`Version parity check failed: ${err?.message || err}`);
 }
 
 if (errors.length > 0) {

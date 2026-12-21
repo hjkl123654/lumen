@@ -4,6 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { isImage } from './capture/ocr.js';
 import { saveWebClip } from './clip.js';
+import { getOrCreateDailyNote } from './daily.js';
 import {
   DEFAULT_LLM_MAX_SOURCES,
   DEFAULT_OLLAMA_URL,
@@ -630,6 +631,22 @@ export function createServer({
           item.tags = tagsMap.get(item.docId) || [];
         }
         sendJson(res, 200, { results: finalResults });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/daily') {
+        const body = await readJsonBody(req);
+        try {
+          const result = await getOrCreateDailyNote({
+            notesDir,
+            store,
+            indexer,
+            date: body.date || new Date(),
+          });
+          sendJson(res, result.created ? 201 : 200, result);
+        } catch (err) {
+          sendError(res, 400, err?.message || 'Invalid date');
+        }
         return;
       }
 

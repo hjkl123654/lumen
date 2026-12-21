@@ -99,5 +99,14 @@
   "unpin": "Закреплено",
   "pinnedOnly": "⭐ Важное",
   "saveAsNote": "В заметку",
-  "savedAsNote": "Сохранено"
+  "savedAsNote": "Сохранено",
+  "dailyNote": "Сегодня",
+  "themeToggle": "Сменить тему",
+  "shortcuts": "Клавиши",
+  "shortcutsTitle": "Горячие клавиши",
+  "dropHint": "Перетащите .md / .txt заметки или бэкап .json Lumen",
+  "droppedSaved": "Импортировано файлов: {n}",
+  "shortcutSearch": "Перейти к поиску",
+  "shortcutGraph": "Открыть граф знаний",
+  "shortcutDaily": "Открыть заметку дня"
 }

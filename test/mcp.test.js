@@ -66,6 +66,7 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
     assert.deepEqual(toolNames, [
       'add_note',
       'get_memory',
+      'get_or_create_daily_note',
       'list_recent_memories',
       'list_tags',
       'memory_status',
@@ -177,6 +178,29 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
     assert.equal(pinnedSearchData.results.length, 1);
     assert.equal(pinnedSearchData.results[0].docId, addData.docId);
 
+    // 9. get_or_create_daily_note (create then reopen idempotently)
+    const daily1 = await handle({
+      jsonrpc: '2.0',
+      id: 98,
+      method: 'tools/call',
+      params: { name: 'get_or_create_daily_note', arguments: { date: '2026-12-21' } },
+    });
+    assert.equal(daily1.result.isError, false);
+    const d1 = JSON.parse(daily1.result.content[0].text);
+    assert.equal(d1.created, true);
+    assert.ok(d1.text.includes('#daily'));
+
+    const daily2 = await handle({
+      jsonrpc: '2.0',
+      id: 99,
+      method: 'tools/call',
+      params: { name: 'get_or_create_daily_note', arguments: { date: '2026-12-21' } },
+    });
+    assert.equal(daily2.result.isError, false);
+    const d2 = JSON.parse(daily2.result.content[0].text);
+    assert.equal(d2.created, false);
+    assert.equal(d2.docId, d1.docId);
+
     // resources/list & resources/read
     const resList = await handle({ jsonrpc: '2.0', id: 10, method: 'resources/list' });
     assert.ok(resList.result.resources.length >= 3);
@@ -253,7 +277,7 @@ test('lumen mcp stdio subprocess emits strictly valid JSON-RPC on stdout', async
     assert.equal(parsed[0].id, 1);
     assert.equal(parsed[0].result.serverInfo.name, 'lumen');
     assert.equal(parsed[1].id, 2);
-    assert.equal(parsed[1].result.tools.length, 8);
+    assert.equal(parsed[1].result.tools.length, 9);
     assert.equal(parsed[2].id, 3);
     assert.equal(parsed[2].result.isError, false);
   } finally {

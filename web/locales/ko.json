@@ -99,5 +99,14 @@
   "unpin": "고정됨",
   "pinnedOnly": "⭐ 고정만",
   "saveAsNote": "노트로 저장",
-  "savedAsNote": "저장되었습니다"
+  "savedAsNote": "저장되었습니다",
+  "dailyNote": "오늘",
+  "themeToggle": "테마 전환",
+  "shortcuts": "단축키",
+  "shortcutsTitle": "키보드 단축키",
+  "dropHint": ".md / .txt 노트 또는 Lumen .json 백업을 놓아 가져오기",
+  "droppedSaved": "{n}개 파일 가져옴",
+  "shortcutSearch": "검색 포커스",
+  "shortcutGraph": "지식 그래프 열기",
+  "shortcutDaily": "오늘의 노트 열기"
 }

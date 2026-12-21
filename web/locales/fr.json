@@ -99,5 +99,14 @@
   "unpin": "Épinglé",
   "pinnedOnly": "⭐ Épinglés",
   "saveAsNote": "Enregistrer",
-  "savedAsNote": "Enregistré"
+  "savedAsNote": "Enregistré",
+  "dailyNote": "Aujourd’hui",
+  "themeToggle": "Changer de thème",
+  "shortcuts": "Raccourcis",
+  "shortcutsTitle": "Raccourcis clavier",
+  "dropHint": "Déposez des notes .md / .txt ou une sauvegarde .json Lumen",
+  "droppedSaved": "{n} fichier(s) importé(s)",
+  "shortcutSearch": "Focus recherche",
+  "shortcutGraph": "Ouvrir le graphe",
+  "shortcutDaily": "Ouvrir la note du jour"
 }

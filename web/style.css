@@ -1590,6 +1590,233 @@ button {
   color: #FDE047;
 }
 
+/* ---------------- Header Controls, Rich Markdown, Drop Zone, Shortcuts ---------------- */
+.brand-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.icon-mini-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: #CBD5E1;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.icon-mini-btn:hover {
+  border-color: var(--cyan);
+  color: var(--text);
+}
+
+.preview-markdown ol {
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.preview-markdown blockquote {
+  border-left: 3px solid var(--violet);
+  padding: 6px 12px;
+  background: rgba(139, 92, 246, 0.08);
+  border-radius: 0 8px 8px 0;
+  color: #CBD5E1;
+}
+
+.preview-markdown hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 6px 0;
+}
+
+.preview-markdown .md-task {
+  list-style: none;
+  margin-left: -18px;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.md-checkbox {
+  color: var(--cyan);
+  font-size: 13px;
+}
+
+.wikilink-btn {
+  border: none;
+  background: rgba(34, 211, 238, 0.14);
+  color: #67E8F9;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: inherit;
+  font-weight: 500;
+  border-bottom: 1px dashed rgba(34, 211, 238, 0.6);
+}
+
+.wikilink-btn:hover {
+  background: rgba(34, 211, 238, 0.28);
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(7, 7, 18, 0.72);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.drop-card {
+  padding: 28px 36px;
+  border-radius: 18px;
+  border: 2px dashed var(--cyan);
+  background: rgba(17, 18, 40, 0.92);
+  color: #E0F2FE;
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.shortcuts-panel {
+  width: min(440px, 100%);
+  padding-bottom: 16px;
+}
+
+.shortcuts-list {
+  list-style: none;
+  padding: 6px 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.shortcuts-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.shortcuts-list kbd {
+  font-family: inherit;
+  font-size: 11.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* ---------------- Daylight Light Theme ---------------- */
+html[data-theme="light"] {
+  --bg-0: #F1F5F9;
+  --bg-1: #F8FAFC;
+  --bg-2: #EEF2FF;
+  --surface: rgba(255, 255, 255, 0.88);
+  --surface-hover: rgba(255, 255, 255, 0.98);
+  --border: rgba(15, 23, 42, 0.11);
+  --border-strong: rgba(99, 102, 241, 0.5);
+  --text: #0F172A;
+  --muted: #475569;
+}
+
+html[data-theme="light"] .sidebar {
+  background: rgba(255, 255, 255, 0.86);
+}
+
+html[data-theme="light"] .search-box {
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+}
+
+html[data-theme="light"] input[type="text"],
+html[data-theme="light"] textarea,
+html[data-theme="light"] .llm-select,
+html[data-theme="light"] .lang-select,
+html[data-theme="light"] .since-select,
+html[data-theme="light"] .preview-editor {
+  background: #FFFFFF;
+  color: #0F172A;
+}
+
+html[data-theme="light"] .result-title,
+html[data-theme="light"] .recent-card-title,
+html[data-theme="light"] .modal-title-group h3,
+html[data-theme="light"] .capture-title,
+html[data-theme="light"] .folder-path,
+html[data-theme="light"] .preview-markdown h1,
+html[data-theme="light"] .preview-markdown h2,
+html[data-theme="light"] .preview-markdown h3 {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .result-snippet,
+html[data-theme="light"] .ai-answer,
+html[data-theme="light"] .preview-text,
+html[data-theme="light"] .preview-markdown,
+html[data-theme="light"] .preview-markdown blockquote,
+html[data-theme="light"] .icon-mini-btn,
+html[data-theme="light"] .chip,
+html[data-theme="light"] .kbd-hint {
+  color: #1E293B;
+}
+
+html[data-theme="light"] .modal-panel {
+  background: #FFFFFF;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.2);
+}
+
+html[data-theme="light"] .ai-card {
+  background: linear-gradient(160deg, #FFFFFF, #F5F3FF);
+  box-shadow: 0 12px 28px rgba(99, 102, 241, 0.12);
+}
+
+html[data-theme="light"] .preview-markdown pre {
+  background: #F1F5F9;
+}
+
+html[data-theme="light"] .preview-markdown pre code {
+  color: #0F172A;
+}
+
+html[data-theme="light"] .tag-chip,
+html[data-theme="light"] .mini-tag,
+html[data-theme="light"] .badge.source {
+  color: #5B21B6;
+}
+
+html[data-theme="light"] .wikilink-btn,
+html[data-theme="light"] .cite-pill,
+html[data-theme="light"] .preview-markdown a {
+  color: #0369A1;
+}
+
+html[data-theme="light"] .sidebar-wordmark {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+html[data-theme="light"] .graph-stage {
+  background: radial-gradient(circle at 50% 50%, rgba(99, 102, 241, 0.08), #F8FAFC);
+}
+
+html[data-theme="light"] .mode-pill {
+  color: #5B21B6;
+}
+
 .lang-select {
   max-width: 108px;
   padding: 4px 8px;

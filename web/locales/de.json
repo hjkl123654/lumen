@@ -99,5 +99,14 @@
   "unpin": "Angeheftet",
   "pinnedOnly": "⭐ Angeheftet",
   "saveAsNote": "Als Notiz",
-  "savedAsNote": "Gespeichert"
+  "savedAsNote": "Gespeichert",
+  "dailyNote": "Heute",
+  "themeToggle": "Theme wechseln",
+  "shortcuts": "Kürzel",
+  "shortcutsTitle": "Tastaturkürzel",
+  "dropHint": ".md / .txt Notizen oder Lumen .json Backup hier ablegen",
+  "droppedSaved": "{n} Datei(en) importiert",
+  "shortcutSearch": "Suche fokussieren",
+  "shortcutGraph": "Wissensgraph öffnen",
+  "shortcutDaily": "Tagesnotiz öffnen"
 }

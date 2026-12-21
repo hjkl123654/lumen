@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { getAllFolders, getScreenshotFolders, startLumenServer } from '../src/app.js';
 import { createOcr, isImage } from '../src/capture/ocr.js';
 import { saveWebClip } from '../src/clip.js';
+import { getOrCreateDailyNote } from '../src/daily.js';
 import {
   DEFAULT_OLLAMA_URL,
   detectScreenshotFolders,
@@ -49,6 +50,8 @@ Usage:
   lumen pin <docId> [--json]             Pin an important memory to the top
   lumen unpin <docId> [--json]           Unpin a memory document
   lumen doctor [--json]                  Run environment, index, OCR, Ollama, and extension diagnostics
+  lumen daily [--date YYYY-MM-DD] [--json]
+                                         Open or create today's Daily Note
   lumen tags [--limit N] [--json]        List extracted tags across indexed memories
   lumen export <file.json> [--source S] [--all] [--json]
                                          Export portable JSON backup of built-in memories (or --all)
@@ -111,7 +114,8 @@ function parseFlags(args) {
       a === '--tags' ||
       a === '--note' ||
       a === '--file' ||
-      a === '--tag'
+      a === '--tag' ||
+      a === '--date'
     ) {
       const val = args[++i];
       if (val === undefined) {
@@ -134,7 +138,8 @@ function parseFlags(args) {
       a.startsWith('--tags=') ||
       a.startsWith('--note=') ||
       a.startsWith('--file=') ||
-      a.startsWith('--tag=')
+      a.startsWith('--tag=') ||
+      a.startsWith('--date=')
     ) {
       const eq = a.indexOf('=');
       flags[a.slice(2, eq)] = a.slice(eq + 1);
@@ -412,6 +417,41 @@ async function cmdPin(docIdArg, pinned, flags) {
     console.log(JSON.stringify({ docId, pinned }, null, 2));
   } else {
     console.log(`${pinned ? 'Pinned' : 'Unpinned'} doc #${docId}.`);
+  }
+}
+
+async function cmdDaily(flags) {
+  const { notesDir, clipsDir, clipboardDir, pluginsDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
+  const config = loadConfig();
+  const store = new Store(dbPath);
+  const embedder = await createEmbedder({
+    model: config.model,
+    cacheDir: modelsDir,
+    hfEndpoint: config.hfEndpoint,
+    allowDownload: false,
+  });
+  const pluginState = await loadPlugins(pluginsDir);
+  const indexer = new Indexer({
+    store,
+    getEmbedder: () => embedder,
+    getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
+    customExtractors: pluginState.extractorsByExt,
+  });
+
+  try {
+    const res = await getOrCreateDailyNote({
+      notesDir,
+      store,
+      indexer,
+      date: flags.date || new Date(),
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(res, null, 2));
+    } else {
+      console.log(`${res.created ? 'Created' : 'Opened'} Daily Note #${res.docId}: ${res.path}`);
+    }
+  } finally {
+    store.close();
   }
 }
 
@@ -1059,6 +1099,8 @@ async function main() {
     await cmdPin(rest[0], false, flags);
   } else if (cmd === 'doctor') {
     await cmdDoctor(flags);
+  } else if (cmd === 'daily') {
+    await cmdDaily(flags);
   } else if (cmd === 'tags') {
     await cmdTags(flags);
   } else if (cmd === 'export') {

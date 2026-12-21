@@ -99,5 +99,14 @@
   "unpin": "固定済み",
   "pinnedOnly": "⭐ 固定のみ",
   "saveAsNote": "ノートに保存",
-  "savedAsNote": "保存しました"
+  "savedAsNote": "保存しました",
+  "dailyNote": "今日",
+  "themeToggle": "テーマ切替",
+  "shortcuts": "ショートカット",
+  "shortcutsTitle": "キーボードショートカット",
+  "dropHint": ".md / .txt ノートまたは Lumen .json バックアップをドロップしてインポート",
+  "droppedSaved": "{n} 件のファイルをインポート",
+  "shortcutSearch": "検索にフォーカス",
+  "shortcutGraph": "知識グラフを開く",
+  "shortcutDaily": "今日のノートを開く"
 }

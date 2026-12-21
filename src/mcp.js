@@ -3,6 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { isImage } from './capture/ocr.js';
 import { pathKey } from './config.js';
+import { getOrCreateDailyNote } from './daily.js';
 import { readIndexedDocument } from './doc-reader.js';
 import { findRelatedDocuments } from './related.js';
 import { hybridSearch, parseSince } from './search.js';
@@ -129,6 +130,17 @@ const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'get_or_create_daily_note',
+    description: 'Open or create today\'s (or a specified YYYY-MM-DD date\'s) Daily Note in Lumen and return its content.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        date: { type: 'string', description: 'Optional date in YYYY-MM-DD format (defaults to today).' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'add_note',
     description: 'Save a new Quick Note locally as Markdown inside Lumen notes directory and immediately index it.',
     inputSchema: {
@@ -185,7 +197,7 @@ export function createMcpHandler({
   pluginsDataDir = null,
   config = {},
   pluginState = null,
-  version = '0.8.0',
+  version = '0.9.0',
 }) {
   const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
 
@@ -289,6 +301,20 @@ export function createMcpHandler({
       const limitRaw = args.limit === undefined ? 50 : Number(args.limit);
       const limit = Number.isInteger(limitRaw) ? Math.max(1, Math.min(100, limitRaw)) : 50;
       return { tags: store.listTags({ limit }) };
+    }
+
+    if (name === 'get_or_create_daily_note') {
+      const res = await getOrCreateDailyNote({
+        notesDir,
+        store,
+        indexer,
+        date: args.date || new Date(),
+      });
+      if (res.docId) {
+        const doc = await readIndexedDocument({ store, docId: res.docId, resolveSource });
+        if (doc) res.text = doc.text;
+      }
+      return res;
     }
 
     if (name === 'add_note') {
