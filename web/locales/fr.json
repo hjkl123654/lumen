@@ -88,5 +88,11 @@
   "tagsHeading": "Tags",
   "edit": "Modifier",
   "cancel": "Annuler",
-  "savedChanges": "Enregistré"
+  "savedChanges": "Enregistré",
+  "exportBackup": "Exporter",
+  "importBackup": "Importer",
+  "exporting": "Export…",
+  "importing": "Import…",
+  "importResult": "{imported} importés · {skipped} ignorés",
+  "importFailed": "Échec de l’import : {msg}"
 }

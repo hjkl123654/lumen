@@ -175,6 +175,12 @@
           <div class="progress-label" id="progressLabel">Indexing...</div>
           <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
         </div>
+        <div class="backup-actions">
+          <button type="button" class="btn-secondary btn-compact" id="exportBtn" data-i18n="exportBackup">Export</button>
+          <button type="button" class="btn-secondary btn-compact" id="importBtn" data-i18n="importBackup">Import</button>
+          <input type="file" id="importFileInput" accept=".json,application/json" class="hidden">
+        </div>
+        <p class="backup-status hidden" id="backupStatus" role="status"></p>
       </section>
     </aside>
 

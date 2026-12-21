@@ -2,6 +2,13 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.7.0] - 2026-12-21
+
+### Added
+- **Portable Backup Import & Restore (`src/import.js`, `lumen import`)**: Restore `lumen-export-v1` JSON backups into built-in `notes/`, `clips/`, and `clipboard/` directories with normalized SHA-256 content deduplication, original `mtime` preservation, `--dry-run` preview, `--source` filter, and automatic FTS5/tag/vector re-indexing. Ignores backup `path` fields to prevent path traversal.
+- **Backup HTTP API & Web UI Controls (`GET /api/export`, `POST /api/import`)**: Download portable JSON backups and import/restore directly from the sidebar (`Export` / `Import` buttons) with loopback-only mutation enforcement (`403` for external and extension origins).
+- **Locale Expansion**: Added 6 new backup/restore keys across all 10 UI locales (96 keys each).
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

@@ -88,5 +88,11 @@
   "tagsHeading": "الوسوم",
   "edit": "تعديل",
   "cancel": "إلغاء",
-  "savedChanges": "تم الحفظ"
+  "savedChanges": "تم الحفظ",
+  "exportBackup": "تصدير",
+  "importBackup": "استيراد",
+  "exporting": "جارٍ التصدير…",
+  "importing": "جارٍ الاستيراد…",
+  "importResult": "تم استيراد {imported} · تم تخطي {skipped}",
+  "importFailed": "فشل الاستيراد: {msg}"
 }

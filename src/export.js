@@ -9,7 +9,7 @@ export async function exportMemories({
   resolveSource = null,
   source = null,
   includeAll = false,
-  version = '0.6.0',
+  version = '0.7.0',
 }) {
   const normSource = source ? String(source).trim().toLowerCase() : null;
   const rows = store.db.prepare(`

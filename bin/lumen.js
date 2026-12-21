@@ -18,6 +18,7 @@ import {
 } from '../src/config.js';
 import { createEmbedder } from '../src/embedder.js';
 import { exportMemories, writeExportFile } from '../src/export.js';
+import { importMemories, readImportFile } from '../src/import.js';
 import { Indexer } from '../src/indexer.js';
 import { checkOllama } from '../src/llm/ollama.js';
 import { askMemory, askMemoryStream } from '../src/llm/qa.js';
@@ -47,6 +48,8 @@ Usage:
   lumen tags [--limit N] [--json]        List extracted tags across indexed memories
   lumen export <file.json> [--source S] [--all] [--json]
                                          Export portable JSON backup of built-in memories (or --all)
+  lumen import <file.json> [--source S] [--dry-run] [--json]
+                                         Restore memories from a JSON backup with SHA-256 deduplication
   lumen clip [url] [--title T] [--tags a,b] [--note N] [--file PATH] [--json]
                                          Save a web clip or bookmark locally and index it
   lumen related <docId> [--limit N] [--json]
@@ -83,7 +86,8 @@ function parseFlags(args) {
       a === '-v' ||
       a === '--summarize' ||
       a === '--allow-remote' ||
-      a === '--all'
+      a === '--all' ||
+      a === '--dry-run'
     ) {
       flags[a.replace(/^-+/, '')] = true;
     } else if (
@@ -433,6 +437,60 @@ async function cmdExport(outArg, flags) {
       console.log(JSON.stringify({ output: outPath, count: payload.count, schema: payload.schema }, null, 2));
     } else {
       console.log(`Exported ${payload.count} memories -> ${outPath}`);
+    }
+  } finally {
+    store.close();
+  }
+}
+
+async function cmdImport(fileArg, flags) {
+  if (!fileArg) {
+    throw new Error('Usage: lumen import <file.json> [--source S] [--dry-run] [--json]');
+  }
+  const payload = await readImportFile(fileArg);
+  const dryRun = Boolean(flags['dry-run']);
+  const { notesDir, clipsDir, clipboardDir, pluginsDir, pluginsDataDir, modelsDir, dbPath } = ensureHome();
+  const config = loadConfig();
+  const store = new Store(dbPath);
+  let indexer = null;
+
+  if (!dryRun) {
+    const embedder = await createEmbedder({
+      model: config.model,
+      cacheDir: modelsDir,
+      hfEndpoint: config.hfEndpoint,
+      allowDownload: false,
+    });
+    const pluginState = await loadPlugins(pluginsDir);
+    indexer = new Indexer({
+      store,
+      getEmbedder: () => embedder,
+      getFolders: () => getAllFolders(config, notesDir, clipboardDir, pluginsDataDir, clipsDir),
+      customExtractors: pluginState.extractorsByExt,
+    });
+  }
+
+  try {
+    const result = await importMemories({
+      payload,
+      store,
+      indexer,
+      notesDir,
+      clipsDir,
+      clipboardDir,
+      dryRun,
+      source: flags.source || null,
+    });
+    if (flags.json) {
+      console.log(JSON.stringify(result, null, 2));
+    } else if (dryRun) {
+      console.log(
+        `Dry run: would import ${result.imported}, skip ${result.skipped} duplicates (total ${result.total}${result.filtered ? `, filtered ${result.filtered}` : ''}${result.invalid ? `, invalid ${result.invalid}` : ''}).`
+      );
+    } else {
+      console.log(
+        `Imported ${result.imported} memories, skipped ${result.skipped} duplicates (total ${result.total}${result.filtered ? `, filtered ${result.filtered}` : ''}${result.invalid ? `, invalid ${result.invalid}` : ''}).`
+      );
     }
   } finally {
     store.close();
@@ -961,6 +1019,8 @@ async function main() {
     await cmdTags(flags);
   } else if (cmd === 'export') {
     await cmdExport(rest[0], flags);
+  } else if (cmd === 'import') {
+    await cmdImport(rest[0], flags);
   } else if (cmd === 'clip') {
     await cmdClip(rest[0], flags);
   } else if (cmd === 'related') {

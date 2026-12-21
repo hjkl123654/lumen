@@ -88,5 +88,11 @@
   "tagsHeading": "Etiquetas",
   "edit": "Editar",
   "cancel": "Cancelar",
-  "savedChanges": "Guardado"
+  "savedChanges": "Guardado",
+  "exportBackup": "Exportar",
+  "importBackup": "Importar",
+  "exporting": "Exportando…",
+  "importing": "Importando…",
+  "importResult": "{imported} importados · {skipped} omitidos",
+  "importFailed": "Error al importar: {msg}"
 }

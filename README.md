@@ -32,7 +32,7 @@
 - **🔌 Standard stdio MCP Server (`lumen mcp`)** — Connect Claude Desktop, Cursor, or Antigravity directly to your local second brain over JSON-RPC 2.0 with 6 tools (`search_memory`, `get_memory`, `related_memories`, `list_recent_memories`, `add_note`, `memory_status`) and `lumen://doc/<id>` resources.
 - **🕸️ Interactive Knowledge Graph & Related Memories** — Force-directed Canvas graph (`[[wikilinks]]`, shared `#tags`, and semantic centroid links) with zoom/pan/drag/click-to-preview, plus `GET /api/related` & `lumen related <docId>`.
 - **🏷️ Automatic Tag Indexing (`tag:`) & In-App Editor** — Extracts YAML frontmatter & inline `#tags` (including CJK) with homepage Tag Cloud, `GET /api/tags`, `lumen tags`, MCP `list_tags`, and safe inline Markdown editing (`PUT /api/doc`) for built-in notes & clips.
-- **📦 Portable Export (`lumen export`)** — Back up built-in memories (or `--all`) to a structured `lumen-export-v1` JSON file with full text and tags.
+- **📦 Portable Backup & Restore (`lumen export` / `lumen import`)** — Export built-in memories (or `--all`) to a `lumen-export-v1` JSON backup and restore them with SHA-256 deduplication, `--dry-run` preview, `GET /api/export`, `POST /api/import`, and one-click Web UI buttons.
 - **📸 Multi-Language Screenshot OCR** *(opt-in)* — Native Windows WinRT (`Windows.Media.Ocr`), native macOS Vision (`scripts/ocr-worker.swift`), and `tesseract` fallback with BCP-47 mapping and CJK + Japanese kana spacing cleanup.
 - **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas` and browser bookmarks HTML examples).
 - **🖥️ Zero-Dependency Core + Optional Electron Shell** — Runs as a fast local CLI/Web app with zero required runtime deps, plus an isolated optional [`desktop/`](desktop/README.md) wrapper (system tray + `Ctrl/Cmd+Shift+Space`).
@@ -140,6 +140,8 @@ node bin/lumen.js tags
 node bin/lumen.js search "tag:sqlite offline"
 node bin/lumen.js export lumen-backup.json
 node bin/lumen.js export lumen-all.json --all
+node bin/lumen.js import lumen-backup.json --dry-run
+node bin/lumen.js import lumen-backup.json
 
 # Related memories for a document
 node bin/lumen.js related 1 --limit 5
@@ -178,7 +180,8 @@ See [`SECURITY.md`](SECURITY.md) for the full threat model.
 - [x] v0.4: Standard stdio MCP server (`lumen mcp`, 6 tools + resources) & Related Memories with preview navigation
 - [x] v0.5: Manifest V3 browser Web Clipper extension (`extension/`), `/api/clip` API, `lumen clip` CLI & `clip` memory source
 - [x] v0.6: Interactive Knowledge Graph, automatic `#tag` indexing (`tag:`), in-app note/clip editor (`PUT /api/doc`), native macOS Vision OCR (`scripts/ocr-worker.swift`), portable JSON export (`lumen export`) & Electron PNG tray icon
-- [ ] v0.7: Tauri v2 packaging, incremental backup import, and community connectors
+- [x] v0.7: Portable backup restore (`lumen import`, SHA-256 dedupe, `--dry-run`), `GET /api/export`, `POST /api/import` & Web UI backup controls
+- [ ] v0.8: Tauri v2 packaging and community connectors (Notion / Readwise / RSS)
 
 ---
 

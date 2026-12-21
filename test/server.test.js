@@ -219,7 +219,7 @@ test('HTTP server security, status, search, and quick note creation', async () =
       headers: {
         'Content-Type': 'application/json',
         Origin: extOrigin,
-        'X-Lumen-Clipper': '0.6.0',
+        'X-Lumen-Clipper': '0.7.0',
       },
       body: JSON.stringify({
         title: 'Clipped Article',
@@ -310,6 +310,64 @@ test('HTTP server security, status, search, and quick note creation', async () =
       body: JSON.stringify({ text: '# From Extension' }),
     });
     assert.equal(editFromExtensionDenied.status, 403);
+
+    // Export & Import endpoints + security checks
+    const exportRes = await fetch(`${baseUrl}/api/export`);
+    assert.equal(exportRes.status, 200);
+    assert.ok(String(exportRes.headers.get('content-disposition') || '').includes('attachment;'));
+    const exportJson = await exportRes.json();
+    assert.equal(exportJson.schema, 'lumen-export-v1');
+    assert.ok(exportJson.count >= 2);
+
+    const dryImport = await fetch(`${baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        dryRun: true,
+        payload: {
+          schema: 'lumen-export-v1',
+          documents: [
+            ...exportJson.documents,
+            { title: 'Brand New Restored Note', source: 'note', text: '# Brand New\n\nRestored via API.' },
+          ],
+        },
+      }),
+    });
+    assert.equal(dryImport.status, 200);
+    const dryJson = await dryImport.json();
+    assert.equal(dryJson.dryRun, true);
+    assert.equal(dryJson.imported, 1);
+    assert.equal(dryJson.skipped, exportJson.documents.length);
+
+    const realImport = await fetch(`${baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        payload: {
+          schema: 'lumen-export-v1',
+          documents: [
+            { title: 'Brand New Restored Note', source: 'note', text: '# Brand New\n\nRestored via API.' },
+          ],
+        },
+      }),
+    });
+    assert.equal(realImport.status, 201);
+    const realImportJson = await realImport.json();
+    assert.equal(realImportJson.imported, 1);
+
+    const badImport = await fetch(`${baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payload: { schema: 'nope', documents: [] } }),
+    });
+    assert.equal(badImport.status, 400);
+
+    const extImportDenied = await fetch(`${baseUrl}/api/import`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: JSON.stringify({ payload: exportJson }),
+    });
+    assert.equal(extImportDenied.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();

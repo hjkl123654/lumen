@@ -14,7 +14,9 @@ import {
   samePath,
 } from './config.js';
 import { readIndexedDocument } from './doc-reader.js';
+import { exportMemories } from './export.js';
 import { buildMemoryGraph } from './graph.js';
+import { importMemories } from './import.js';
 import { checkOllama } from './llm/ollama.js';
 import { askMemory, askMemoryStream } from './llm/qa.js';
 import { findRelatedDocuments } from './related.js';
@@ -627,6 +629,64 @@ export function createServer({
         const minSimRaw = Number(url.searchParams.get('minSim') || 0.72);
         const minSim = Number.isFinite(minSimRaw) ? Math.max(0.1, Math.min(0.99, minSimRaw)) : 0.72;
         sendJson(res, 200, buildMemoryGraph({ store, maxNodes, minSim, resolveSource }));
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/export') {
+        const sourceParam = String(url.searchParams.get('source') || '').trim().toLowerCase() || null;
+        const allRaw = String(url.searchParams.get('all') || '').trim().toLowerCase();
+        const includeAll = allRaw === '1' || allRaw === 'true';
+        const payload = await exportMemories({
+          store,
+          resolveSource,
+          source: sourceParam,
+          includeAll,
+          version,
+        });
+        const pad = (n) => String(n).padStart(2, '0');
+        const now = new Date();
+        const filename = `lumen-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
+        const body = JSON.stringify(payload, null, 2) + '\n';
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body),
+          'Content-Disposition': `attachment; filename="${filename}"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(body);
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/import') {
+        const body = await readJsonBody(req, 10 * 1024 * 1024);
+        const isRawBackup = body && typeof body === 'object' && body.schema === 'lumen-export-v1';
+        const payload = isRawBackup ? body : body?.payload;
+        const dryRun = isRawBackup ? false : Boolean(body?.dryRun);
+        const sourceFilter = isRawBackup ? null : (body?.source || null);
+
+        try {
+          const result = await importMemories({
+            payload,
+            store,
+            indexer,
+            notesDir,
+            clipsDir: effectiveClipsDir,
+            clipboardDir,
+            dryRun,
+            source: sourceFilter,
+          });
+          sendJson(res, dryRun ? 200 : 201, {
+            schema: result.schema,
+            dryRun: result.dryRun,
+            total: result.total,
+            imported: result.imported,
+            skipped: result.skipped,
+            filtered: result.filtered,
+            invalid: result.invalid,
+          });
+        } catch (err) {
+          sendError(res, 400, err?.message || 'Invalid import payload');
+        }
         return;
       }
 

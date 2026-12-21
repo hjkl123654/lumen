@@ -1554,6 +1554,24 @@ button {
   text-align: center;
 }
 
+/* ---------------- Backup Export / Import ---------------- */
+.backup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.backup-status {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--cyan);
+}
+
+.backup-status.err {
+  color: #FDA4AF;
+}
+
 .lang-select {
   max-width: 108px;
   padding: 4px 8px;

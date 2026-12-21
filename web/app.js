@@ -71,6 +71,10 @@
   const graphCanvas = document.getElementById('graphCanvas');
   const graphEmpty = document.getElementById('graphEmpty');
   const graphTooltip = document.getElementById('graphTooltip');
+  const exportBtn = document.getElementById('exportBtn');
+  const importBtn = document.getElementById('importBtn');
+  const importFileInput = document.getElementById('importFileInput');
+  const backupStatus = document.getElementById('backupStatus');
   const langSelect = document.getElementById('langSelect');
   const ocrLangSelect = document.getElementById('ocrLangSelect');
   const sinceSelect = document.getElementById('sinceSelect');
@@ -168,6 +172,12 @@
     edit: 'Edit',
     cancel: 'Cancel',
     savedChanges: 'Saved',
+    exportBackup: 'Export',
+    importBackup: 'Import',
+    exporting: 'Exporting…',
+    importing: 'Importing…',
+    importResult: 'Imported {imported} · {skipped} skipped',
+    importFailed: 'Import failed: {msg}',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -1946,6 +1956,76 @@
       else loadRecentMemories();
     } catch (err) {
       previewTitle.textContent = err.message;
+    }
+  });
+
+  function setBackupStatus(msg, isErr = false) {
+    backupStatus.textContent = msg;
+    backupStatus.classList.toggle('err', Boolean(isErr));
+    backupStatus.classList.remove('hidden');
+  }
+
+  exportBtn.addEventListener('click', async () => {
+    exportBtn.disabled = true;
+    exportBtn.textContent = t('exporting');
+    try {
+      const res = await fetch('/api/export');
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const cd = res.headers.get('content-disposition') || '';
+      const fnMatch = cd.match(/filename="([^"]+)"/);
+      const pad = (n) => String(n).padStart(2, '0');
+      const now = new Date();
+      const fallbackName = `lumen-backup-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
+      const filename = fnMatch ? fnMatch[1] : fallbackName;
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(objUrl);
+      setBackupStatus(filename, false);
+    } catch (err) {
+      setBackupStatus(err?.message || String(err), true);
+    } finally {
+      exportBtn.disabled = false;
+      exportBtn.textContent = t('exportBackup');
+    }
+  });
+
+  importBtn.addEventListener('click', () => {
+    importFileInput.click();
+  });
+
+  importFileInput.addEventListener('change', async () => {
+    const file = importFileInput.files?.[0];
+    importFileInput.value = '';
+    if (!file) return;
+
+    importBtn.disabled = true;
+    importBtn.textContent = t('importing');
+    try {
+      const raw = await file.text();
+      const payload = JSON.parse(raw);
+      const data = await apiJson('/api/import', {
+        method: 'POST',
+        body: JSON.stringify({ payload, dryRun: false }),
+      });
+      setBackupStatus(
+        t('importResult', { imported: data.imported ?? 0, skipped: data.skipped ?? 0 }),
+        false
+      );
+      await refreshStatus();
+      loadTagCloud();
+      if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
+    } catch (err) {
+      setBackupStatus(t('importFailed', { msg: err?.message || String(err) }), true);
+    } finally {
+      importBtn.disabled = false;
+      importBtn.textContent = t('importBackup');
     }
   });
 

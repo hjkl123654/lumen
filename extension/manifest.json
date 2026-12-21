@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lumen Web Clipper",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Clip web articles, highlights, and bookmarks straight into your local-first Lumen AI second brain. Private, offline, loopback-only.",
   "icons": {
     "16": "icons/icon-16.png",

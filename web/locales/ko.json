@@ -88,5 +88,11 @@
   "tagsHeading": "태그",
   "edit": "편집",
   "cancel": "취소",
-  "savedChanges": "저장됨"
+  "savedChanges": "저장됨",
+  "exportBackup": "내보내기",
+  "importBackup": "가져오기",
+  "exporting": "내보내는 중…",
+  "importing": "가져오는 중…",
+  "importResult": "{imported}개 가져옴 · {skipped}개 건너뜀",
+  "importFailed": "가져오기 실패: {msg}"
 }

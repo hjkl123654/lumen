@@ -88,5 +88,11 @@
   "tagsHeading": "標籤",
   "edit": "編輯",
   "cancel": "取消",
-  "savedChanges": "已儲存"
+  "savedChanges": "已儲存",
+  "exportBackup": "匯出備份",
+  "importBackup": "匯入還原",
+  "exporting": "正在匯出…",
+  "importing": "正在匯入…",
+  "importResult": "已匯入 {imported} 篇 · 略過 {skipped} 篇重複",
+  "importFailed": "匯入失敗：{msg}"
 }

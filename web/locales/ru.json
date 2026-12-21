@@ -88,5 +88,11 @@
   "tagsHeading": "Теги",
   "edit": "Изменить",
   "cancel": "Отмена",
-  "savedChanges": "Сохранено"
+  "savedChanges": "Сохранено",
+  "exportBackup": "Экспорт",
+  "importBackup": "Импорт",
+  "exporting": "Экспорт…",
+  "importing": "Импорт…",
+  "importResult": "Импортировано: {imported} · пропущено: {skipped}",
+  "importFailed": "Ошибка импорта: {msg}"
 }
