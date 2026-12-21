@@ -7,3 +7,5 @@ When a React interface feels sluggish during typing or scrolling, profile before
 - **Defer non-urgent updates**: Use `useDeferredValue` or `startTransition` for heavy filtering while keeping keyboard input responsive.
 - **Stabilize props and callbacks**: Memoize expensive derived computations with `useMemo`, and avoid recreating inline object literals passed to memoized children.
 - **Code-split heavy routes**: Lazy-load charts, rich editors, and modals so initial bundle parsing stays fast.
+
+Tags: #react #performance #frontend

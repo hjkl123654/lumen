@@ -94,5 +94,10 @@
   "exporting": "Экспорт…",
   "importing": "Импорт…",
   "importResult": "Импортировано: {imported} · пропущено: {skipped}",
-  "importFailed": "Ошибка импорта: {msg}"
+  "importFailed": "Ошибка импорта: {msg}",
+  "pin": "Закрепить",
+  "unpin": "Закреплено",
+  "pinnedOnly": "⭐ Важное",
+  "saveAsNote": "В заметку",
+  "savedAsNote": "Сохранено"
 }

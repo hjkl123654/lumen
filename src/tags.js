@@ -79,7 +79,7 @@ export function extractTagsFromText(text) {
 
   // Remove code blocks, inline code, and URLs so URL fragments (#section) & code hex colors are ignored
   const cleaned = stripCodeBlocks(body).replace(/https?:\/\/[^\s)>"']+/gi, ' ');
-  const re = /(?:^|[\s([（【，,;；])#([\p{L}\p{N}_/-]{1,32})/gu;
+  const re = /(?:^|[\s([（【，,:：;；])#([\p{L}\p{N}_/-]{1,32})/gu;
   let match;
   while ((match = re.exec(cleaned)) !== null) {
     if (out.length >= MAX_TAGS_PER_DOC) break;

@@ -219,7 +219,7 @@ test('HTTP server security, status, search, and quick note creation', async () =
       headers: {
         'Content-Type': 'application/json',
         Origin: extOrigin,
-        'X-Lumen-Clipper': '0.7.0',
+        'X-Lumen-Clipper': '0.8.0',
       },
       body: JSON.stringify({
         title: 'Clipped Article',
@@ -368,6 +368,34 @@ test('HTTP server security, status, search, and quick note creation', async () =
       body: JSON.stringify({ payload: exportJson }),
     });
     assert.equal(extImportDenied.status, 403);
+
+    // Pinned memories API & security guard
+    const pinOk = await fetch(`${baseUrl}/api/pin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docId, pinned: true }),
+    });
+    assert.equal(pinOk.status, 200);
+    const pinJson = await pinOk.json();
+    assert.equal(pinJson.pinned, true);
+
+    const pinnedDoc = await fetch(`${baseUrl}/api/doc?docId=${docId}`).then((r) => r.json());
+    assert.equal(pinnedDoc.pinned, true);
+
+    const pinnedRecent = await fetch(`${baseUrl}/api/recent?pinned=1`).then((r) => r.json());
+    assert.ok(pinnedRecent.results.length >= 1);
+    assert.equal(pinnedRecent.results[0].docId, docId);
+    assert.equal(pinnedRecent.results[0].pinned, true);
+
+    const pinnedSearch = await fetch(`${baseUrl}/api/search?q=pinned:true`).then((r) => r.json());
+    assert.ok(pinnedSearch.results.some((r) => r.docId === docId));
+
+    const extPinDenied = await fetch(`${baseUrl}/api/pin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: extOrigin },
+      body: JSON.stringify({ docId, pinned: false }),
+    });
+    assert.equal(extPinDenied.status, 403);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();
@@ -471,6 +499,14 @@ test('HTTP server LLM status, SSRF guard, JSON ask, and SSE streaming ask', asyn
     assert.ok(sseText.includes('event: sources'));
     assert.ok(sseText.includes('event: token'));
     assert.ok(sseText.includes('event: done'));
+
+    // Filter-aware RAG returns empty sources when filter matches nothing
+    const filteredAsk = await fetch(`${baseUrl}/api/ask`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query: 'coffee', source: 'screenshot', stream: false }),
+    }).then((r) => r.json());
+    assert.equal(filteredAsk.sources.length, 0);
   } finally {
     await new Promise((resolve) => {
       server.closeAllConnections?.();

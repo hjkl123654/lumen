@@ -94,5 +94,10 @@
   "exporting": "내보내는 중…",
   "importing": "가져오는 중…",
   "importResult": "{imported}개 가져옴 · {skipped}개 건너뜀",
-  "importFailed": "가져오기 실패: {msg}"
+  "importFailed": "가져오기 실패: {msg}",
+  "pin": "고정",
+  "unpin": "고정됨",
+  "pinnedOnly": "⭐ 고정만",
+  "saveAsNote": "노트로 저장",
+  "savedAsNote": "저장되었습니다"
 }

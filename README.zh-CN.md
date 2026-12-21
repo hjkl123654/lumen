@@ -34,7 +34,8 @@
 - **🏷️ 自动标签索引（`tag:`）与内置编辑器**：自动提取 YAML frontmatter 与行内 `#tag`（支持中文，自动过滤代码块/标题/色号/URL 片段），提供首页标签云、`GET /api/tags`、`lumen tags`、MCP 第 7 个工具 `list_tags` 以及内置笔记/剪藏的在线编辑（`PUT /api/doc` + `Ctrl/Cmd+S`）。
 - **📦 便携备份与还原（`lumen export` / `lumen import`）**：支持导出为标准 `lumen-export-v1` JSON 备份，并通过 SHA-256 内容去重还原（支持 `--dry-run` 预览、`GET /api/export`、`POST /api/import` 及侧边栏一键导出/导入）。
 - **📸 原生多平台 OCR（可选）**：Windows WinRT (`Windows.Media.Ocr`)、macOS 原生 Vision (`scripts/ocr-worker.swift`) 与 `tesseract` 降级。
-- **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas` 和浏览器书签 HTML 示例）。
+- **⭐ 记忆置顶、筛选感知 AI 问答与 `lumen doctor`**：置顶关键记忆（`POST /api/pin`、`is:pinned`、MCP `pin_memory`），支持将 AI 回答一键存为本地笔记，问答自动遵循当前筛选条件，引用胶囊直连应用内预览，并附带 `lumen doctor` 一键体检。
+- **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas`、浏览器书签 HTML、RSS/Atom 订阅源与 Readwise/Kindle CSV 高亮 4 个示例）。
 - **🖥️ 零必选依赖核心 + 可选 Electron 桌面壳**：核心 CLI/Web 服务零必选依赖；[`desktop/`](desktop/README.md) 提供独立可选的桌面端包装（系统托盘 + `Ctrl/Cmd+Shift+Space` 全局呼出）。
 - **🔒 100% 本地与隐私保护**：仅监听 `127.0.0.1`，严格校验 `Host`/`Origin`，前端全程安全 DOM 渲染，零遥测零上传。
 
@@ -126,6 +127,11 @@ node bin/lumen.js export lumen-backup.json
 node bin/lumen.js export lumen-all.json --all
 node bin/lumen.js import lumen-backup.json --dry-run
 node bin/lumen.js import lumen-backup.json
+
+# 置顶关键记忆与环境体检
+node bin/lumen.js pin 1
+node bin/lumen.js search "is:pinned"
+node bin/lumen.js doctor
 
 # 查看指定文档的相关记忆
 node bin/lumen.js related 1 --limit 5

@@ -56,6 +56,7 @@ const TOOL_DEFINITIONS = [
         source: { type: 'string', enum: ['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
         ext: { type: 'string', description: 'Filter by file extension (e.g. ".md" or "md").' },
         tag: { type: 'string', description: 'Filter by extracted tag (e.g. "ai" or "#privacy").' },
+        pinned: { type: 'boolean', description: 'If true, restrict results to pinned memories.' },
         since: { type: 'string', description: 'Filter by recency (e.g. "24h", "7d", "30d").' },
       },
       required: ['query'],
@@ -97,8 +98,22 @@ const TOOL_DEFINITIONS = [
         source: { type: 'string', enum: ['file', 'note', 'clip', 'screenshot', 'clipboard', 'plugin'], description: 'Filter by memory source.' },
         ext: { type: 'string', description: 'Filter by file extension (e.g. ".md" or "md").' },
         tag: { type: 'string', description: 'Filter by extracted tag (e.g. "ai" or "#privacy").' },
+        pinned: { type: 'boolean', description: 'If true, return only pinned memories.' },
         since: { type: 'string', description: 'Filter by recency (e.g. "24h", "7d", "30d").' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'pin_memory',
+    description: 'Pin or unpin a memory document by docId so important memories stay at the top.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        docId: { type: 'integer', minimum: 1, description: 'Indexed document ID.' },
+        pinned: { type: 'boolean', description: 'Set true to pin (default) or false to unpin.' },
+      },
+      required: ['docId'],
       additionalProperties: false,
     },
   },
@@ -170,7 +185,7 @@ export function createMcpHandler({
   pluginsDataDir = null,
   config = {},
   pluginState = null,
-  version = '0.7.0',
+  version = '0.8.0',
 }) {
   const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
 
@@ -183,6 +198,7 @@ export function createMcpHandler({
       const source = args.source ? String(args.source).trim().toLowerCase() : null;
       const ext = args.ext ? String(args.ext).trim().toLowerCase() : null;
       const tag = args.tag ? normalizeTag(String(args.tag)) || null : null;
+      const pinned = Boolean(args.pinned);
       const sinceMs = args.since ? parseSince(String(args.since)) : null;
 
       return hybridSearch({
@@ -193,6 +209,7 @@ export function createMcpHandler({
         source,
         ext,
         tag,
+        pinned,
         sinceMs,
         resolveSource,
       });
@@ -226,12 +243,13 @@ export function createMcpHandler({
       const sourceParam = args.source ? String(args.source).trim().toLowerCase() : '';
       const extParam = args.ext ? String(args.ext).trim().toLowerCase() : null;
       const tagParam = args.tag ? normalizeTag(String(args.tag)) || null : null;
+      const pinnedOnly = Boolean(args.pinned);
       const sinceMs = args.since ? parseSince(String(args.since)) : null;
 
       const fetchLimit = tagParam
         ? Math.min(200, limit * 5)
         : (sourceParam && VALID_SOURCES.has(sourceParam) ? Math.min(50, limit * 3) : limit);
-      const rawRows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam });
+      const rawRows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam, pinnedOnly });
       const tagDocIds = tagParam ? store.getDocIdsByTag(tagParam) : null;
       let rows = (tagDocIds ? rawRows.filter((r) => tagDocIds.has(r.docId)) : rawRows).map((row) => {
         const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
@@ -242,6 +260,7 @@ export function createMcpHandler({
           ext: row.ext,
           size: row.size,
           mtime: row.mtime,
+          pinned: Boolean(row.pinned),
           source: resolveSource(row.path, row.ext),
           snippet: clean.length > 220 ? `${clean.slice(0, 220)}…` : clean,
         };
@@ -253,6 +272,17 @@ export function createMcpHandler({
       const tagsMap = store.getTagsByDocIds(sliced.map((r) => r.docId));
       for (const item of sliced) item.tags = tagsMap.get(item.docId) || [];
       return { results: sliced };
+    }
+
+    if (name === 'pin_memory') {
+      const docId = Number(args.docId);
+      if (!Number.isInteger(docId) || docId <= 0) {
+        throw new Error('docId must be a positive integer');
+      }
+      const pinned = args.pinned === undefined ? true : Boolean(args.pinned);
+      const updated = store.setPinned(docId, pinned);
+      if (!updated) throw new Error(`Document not found: ${docId}`);
+      return { docId, pinned };
     }
 
     if (name === 'list_tags') {

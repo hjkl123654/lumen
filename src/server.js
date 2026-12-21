@@ -452,6 +452,12 @@ export function createServer({
         }
 
         const stream = body.stream !== false;
+        const filterSource = body.source ? String(body.source).trim().toLowerCase() : null;
+        const filterExt = body.ext ? String(body.ext).trim().toLowerCase() : null;
+        const filterTag = body.tag ? normalizeTag(String(body.tag)) || null : null;
+        const filterSinceMs = body.since ? parseSince(String(body.since)) : null;
+        const filterPinned = Boolean(body.pinned);
+
         const qaOpts = {
           store,
           embedder: embedderRef.current,
@@ -460,6 +466,11 @@ export function createServer({
           model,
           baseUrl: llmCfg.baseUrl,
           maxSources,
+          source: filterSource,
+          ext: filterExt,
+          tag: filterTag,
+          sinceMs: filterSinceMs,
+          pinned: filterPinned,
           resolveSource,
         };
 
@@ -521,6 +532,8 @@ export function createServer({
         const tagParam = normalizeTag(url.searchParams.get('tag') || '') || null;
         const sinceRaw = String(url.searchParams.get('since') || '').trim() || null;
         const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
+        const pinnedRaw = String(url.searchParams.get('pinned') || '').trim().toLowerCase();
+        const pinnedParam = pinnedRaw === '1' || pinnedRaw === 'true';
 
         const result = await hybridSearch({
           store,
@@ -531,6 +544,7 @@ export function createServer({
           ext: extParam,
           tag: tagParam,
           sinceMs,
+          pinned: pinnedParam,
           resolveSource,
         });
         if (sinceRaw && !result.filters?.since) {
@@ -584,11 +598,13 @@ export function createServer({
         const tagParam = normalizeTag(url.searchParams.get('tag') || '') || null;
         const sinceRaw = String(url.searchParams.get('since') || '').trim();
         const sinceMs = sinceRaw ? parseSince(sinceRaw) : null;
+        const pinnedRaw = String(url.searchParams.get('pinned') || '').trim().toLowerCase();
+        const pinnedOnly = pinnedRaw === '1' || pinnedRaw === 'true';
 
         const fetchLimit = tagParam
           ? Math.min(200, limit * 5)
           : (sourceParam && validSources.has(sourceParam) ? Math.min(50, limit * 3) : limit);
-        const rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam });
+        const rows = store.listRecent({ limit: fetchLimit, sinceMs, ext: extParam, pinnedOnly });
         const tagDocIds = tagParam ? store.getDocIdsByTag(tagParam) : null;
         let filteredRows = tagDocIds ? rows.filter((r) => tagDocIds.has(r.docId)) : rows;
         let mapped = filteredRows.map((row) => {
@@ -600,6 +616,7 @@ export function createServer({
             ext: row.ext,
             size: row.size,
             mtime: row.mtime,
+            pinned: Boolean(row.pinned),
             source: resolveSource(row.path, row.ext),
             snippet: clean.length > 220 ? `${clean.slice(0, 220)}…` : clean,
           };
@@ -613,6 +630,24 @@ export function createServer({
           item.tags = tagsMap.get(item.docId) || [];
         }
         sendJson(res, 200, { results: finalResults });
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/pin') {
+        const body = await readJsonBody(req);
+        const docId = Number(body.docId);
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 400, 'Valid docId is required');
+          return;
+        }
+        const doc = store.db.prepare('SELECT id, pinned FROM documents WHERE id = ?').get(docId);
+        if (!doc) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const nextPinned = typeof body.pinned === 'boolean' ? body.pinned : !Boolean(doc.pinned);
+        store.setPinned(docId, nextPinned);
+        sendJson(res, 200, { docId, pinned: nextPinned });
         return;
       }
 

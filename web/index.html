@@ -208,6 +208,7 @@
             <button type="button" class="filter-pill" data-source="plugin" data-i18n="filterPlugins">Plugins</button>
           </div>
           <div class="meta-right">
+            <button type="button" class="filter-pill" id="pinnedToggleBtn" data-i18n="pinnedOnly">⭐ Pinned</button>
             <select class="since-select" id="sinceSelect" aria-label="Time range">
               <option value="" data-i18n="sinceAny">Any time</option>
               <option value="24h" data-i18n="since24h">24h</option>
@@ -230,6 +231,7 @@
               <span class="ai-status" id="aiStatus"></span>
             </div>
             <div class="ai-card-actions">
+              <button type="button" class="btn-ghost" id="aiSaveNoteBtn" title="Save AI answer as local note" data-i18n="saveAsNote">Save as note</button>
               <button type="button" class="btn-ghost" id="aiCopyBtn" title="Copy answer" data-i18n="copy">Copy</button>
               <button type="button" class="btn-ghost" id="aiCloseBtn" title="Close">×</button>
             </div>
@@ -271,6 +273,7 @@
           <span class="badge source" id="previewSourceBadge"></span>
         </div>
         <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-compact" id="previewPinBtn">☆ Pin</button>
           <button type="button" class="btn-secondary btn-compact hidden" id="previewModeBtn">Raw</button>
           <button type="button" class="btn-secondary btn-compact hidden" id="previewEditBtn" data-i18n="edit">Edit</button>
           <button type="button" class="btn-primary btn-compact hidden" id="previewSaveEditBtn" data-i18n="save">Save</button>

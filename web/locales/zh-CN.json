@@ -94,5 +94,10 @@
   "exporting": "正在导出…",
   "importing": "正在导入…",
   "importResult": "已导入 {imported} 篇 · 跳过 {skipped} 篇重复",
-  "importFailed": "导入失败：{msg}"
+  "importFailed": "导入失败：{msg}",
+  "pin": "置顶",
+  "unpin": "已置顶",
+  "pinnedOnly": "⭐ 仅看置顶",
+  "saveAsNote": "存为笔记",
+  "savedAsNote": "已存为笔记"
 }

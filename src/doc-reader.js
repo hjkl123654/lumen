@@ -9,7 +9,7 @@ export async function readIndexedDocument({ store, docId, resolveSource = null }
   if (!Number.isInteger(id) || id <= 0) return null;
 
   const doc = store.db
-    .prepare('SELECT id, path, title, ext, size, mtime FROM documents WHERE id = ?')
+    .prepare('SELECT id, path, title, ext, size, mtime, pinned FROM documents WHERE id = ?')
     .get(id);
   if (!doc) return null;
 
@@ -54,6 +54,7 @@ export async function readIndexedDocument({ store, docId, resolveSource = null }
     ext: doc.ext,
     size: doc.size,
     mtime: doc.mtime,
+    pinned: Boolean(doc.pinned),
     source,
     isImage: img,
     text,

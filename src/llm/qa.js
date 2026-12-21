@@ -73,6 +73,11 @@ export async function* askMemoryStream({
   baseUrl = DEFAULT_OLLAMA_URL,
   maxSources = DEFAULT_LLM_MAX_SOURCES,
   resolveSource = null,
+  source = null,
+  ext = null,
+  tag = null,
+  sinceMs = null,
+  pinned = false,
   signal = null,
 }) {
   const t0 = performance.now();
@@ -86,6 +91,12 @@ export async function* askMemoryStream({
     query,
     limit,
     includeText: true,
+    source,
+    ext,
+    tag,
+    sinceMs,
+    pinned,
+    resolveSource,
   });
 
   const fullSources = searchRes.results.map((r, i) => ({

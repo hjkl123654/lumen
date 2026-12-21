@@ -2,6 +2,17 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [0.8.0] - 2026-12-21
+
+### Added
+- **Pinned Memories (`⭐`)**: Zero-downtime SQLite `pinned` column migration, `POST /api/pin` (loopback-only), `lumen pin` / `lumen unpin` CLI, MCP 8th tool `pin_memory`, `pinned:true` / `is:pinned` search syntax, `⭐ Pinned` filter pill, and preview pin toggle keeping key memories at the top.
+- **Filter-Aware Local AI Q&A & Save as Note**: `POST /api/ask` and `askMemoryStream` now honor active `source`, `ext`, `tag`, `since`, and `pinned` filters; added **Save as note** inside the AI Answer card; citation pills (`[1]`) and source chips now open smooth in-app previews.
+- **`lumen doctor` Diagnostics (`src/doctor.js`)**: Read-only health check covering Node.js, home directories, SQLite FTS5, semantic embeddings, OCR engine, Ollama LLM, plugins, and MV3 Web Clipper manifest.
+- **2 New Zero-Dependency Community Plugins**: `examples/plugins/rss-feed.mjs` (RSS 2.0 & Atom feeds) and `examples/plugins/readwise-csv.mjs` (Readwise/Kindle/Notion RFC-4180 CSV highlights).
+- **Rich Demo Graph & Tags Dataset**: Added authentic `#tags` and cross-note `[[wikilinks]]` to `examples/notes/` so `npm run demo` immediately lights up the Tag Cloud and 3-edge Knowledge Graph.
+- **Tag Extraction Polish**: Support ASCII `:` and fullwidth `：` colons immediately before `#tag` in `src/tags.js`.
+- **Locale Expansion**: Added 5 new keys (`pin`, `unpin`, `pinnedOnly`, `saveAsNote`, `savedAsNote`) across all 10 UI locales (101 keys each).
+
 ## [0.7.0] - 2026-12-21
 
 ### Added

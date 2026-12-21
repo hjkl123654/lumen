@@ -69,6 +69,7 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
       'list_recent_memories',
       'list_tags',
       'memory_status',
+      'pin_memory',
       'related_memories',
       'search_memory',
     ]);
@@ -152,7 +153,29 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
     });
     assert.equal(tagsRes.result.isError, false);
     const tagsData = JSON.parse(tagsRes.result.content[0].text);
-    assert.ok(tagsData.tags.some((t) => t.tag === 'mcptag'));
+    assert.equal(tagsData.tags.some((t) => t.tag === 'mcptag'), true);
+
+    // 8. pin_memory + pinned filter
+    const pinRes = await handle({
+      jsonrpc: '2.0',
+      id: 96,
+      method: 'tools/call',
+      params: { name: 'pin_memory', arguments: { docId: addData.docId, pinned: true } },
+    });
+    assert.equal(pinRes.result.isError, false);
+    const pinData = JSON.parse(pinRes.result.content[0].text);
+    assert.equal(pinData.pinned, true);
+
+    const pinnedSearch = await handle({
+      jsonrpc: '2.0',
+      id: 97,
+      method: 'tools/call',
+      params: { name: 'search_memory', arguments: { query: 'MCP', pinned: true } },
+    });
+    assert.equal(pinnedSearch.result.isError, false);
+    const pinnedSearchData = JSON.parse(pinnedSearch.result.content[0].text);
+    assert.equal(pinnedSearchData.results.length, 1);
+    assert.equal(pinnedSearchData.results[0].docId, addData.docId);
 
     // resources/list & resources/read
     const resList = await handle({ jsonrpc: '2.0', id: 10, method: 'resources/list' });
@@ -230,7 +253,7 @@ test('lumen mcp stdio subprocess emits strictly valid JSON-RPC on stdout', async
     assert.equal(parsed[0].id, 1);
     assert.equal(parsed[0].result.serverInfo.name, 'lumen');
     assert.equal(parsed[1].id, 2);
-    assert.equal(parsed[1].result.tools.length, 7);
+    assert.equal(parsed[1].result.tools.length, 8);
     assert.equal(parsed[2].id, 3);
     assert.equal(parsed[2].result.isError, false);
   } finally {

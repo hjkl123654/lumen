@@ -70,7 +70,15 @@ export class Store {
       );
       CREATE INDEX IF NOT EXISTS idx_document_tags_tag ON document_tags(tag);
     `);
+    this._ensurePinnedColumn();
     this._backfillTagsIfNeeded();
+  }
+
+  _ensurePinnedColumn() {
+    const cols = this.db.prepare('PRAGMA table_info(documents)').all();
+    if (!cols.some((c) => c.name === 'pinned')) {
+      this.db.exec('ALTER TABLE documents ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   _backfillTagsIfNeeded() {
@@ -217,7 +225,23 @@ export class Store {
     const docs = this.db.prepare('SELECT COUNT(*) AS c FROM documents').get().c;
     const chunks = this.db.prepare('SELECT COUNT(*) AS c FROM chunks').get().c;
     const embedded = this.db.prepare('SELECT COUNT(*) AS c FROM chunks WHERE embedding IS NOT NULL').get().c;
-    return { docs, chunks, embedded };
+    const tags = this.db.prepare('SELECT COUNT(DISTINCT tag) AS c FROM document_tags').get().c;
+    const pinned = this.db.prepare('SELECT COUNT(*) AS c FROM documents WHERE pinned = 1').get().c;
+    return { docs, chunks, embedded, tags, pinned };
+  }
+
+  setPinned(docId, pinned) {
+    const res = this.db
+      .prepare('UPDATE documents SET pinned = ? WHERE id = ?')
+      .run(pinned ? 1 : 0, Number(docId));
+    return res.changes > 0;
+  }
+
+  isPinned(docId) {
+    const row = this.db
+      .prepare('SELECT pinned FROM documents WHERE id = ?')
+      .get(Number(docId));
+    return Boolean(row?.pinned);
   }
 
   listTags({ limit = 50 } = {}) {
@@ -325,7 +349,7 @@ export class Store {
     if (ftsTerms.length > 1) {
       const andQuery = ftsTerms.map(escapeFtsTerm).join(' ');
       const andRows = this.db.prepare(`
-        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime, d.pinned
         FROM chunks_fts
         JOIN chunks c ON c.id = chunks_fts.rowid
         JOIN documents d ON d.id = c.doc_id
@@ -345,11 +369,11 @@ export class Store {
         titleParams.push(pat, pat);
       }
       const titleRows = this.db.prepare(`
-        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime, d.pinned
         FROM documents d
         JOIN chunks c ON c.doc_id = d.id AND c.ord = 0
         WHERE ${titleClauses}
-        ORDER BY d.mtime DESC
+        ORDER BY d.pinned DESC, d.mtime DESC
         LIMIT ?
       `).all(...titleParams, limit);
       addRows(titleRows);
@@ -359,7 +383,7 @@ export class Store {
     if (ftsTerms.length > 0 && results.length < limit) {
       const orQuery = ftsTerms.map(escapeFtsTerm).join(' OR ');
       const orRows = this.db.prepare(`
-        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime, d.pinned
         FROM chunks_fts
         JOIN chunks c ON c.id = chunks_fts.rowid
         JOIN documents d ON d.id = c.doc_id
@@ -375,11 +399,11 @@ export class Store {
       const clauses = shortTerms.map(() => "c.text LIKE ? ESCAPE '\\'").join(' OR ');
       const params = shortTerms.map((t) => `%${escapeLike(t)}%`);
       const rows = this.db.prepare(`
-        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+        SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime, d.pinned
         FROM chunks c
         JOIN documents d ON d.id = c.doc_id
         WHERE ${clauses}
-        ORDER BY d.mtime DESC
+        ORDER BY d.pinned DESC, d.mtime DESC
         LIMIT ?
       `).all(...params, limit);
       addRows(rows);
@@ -388,10 +412,13 @@ export class Store {
     return results.slice(0, limit);
   }
 
-  listRecent({ limit = 20, sinceMs = null, ext = null } = {}) {
+  listRecent({ limit = 20, sinceMs = null, ext = null, pinnedOnly = false } = {}) {
     const clauses = [];
     const params = [];
 
+    if (pinnedOnly) {
+      clauses.push('d.pinned = 1');
+    }
     if (Number.isFinite(sinceMs)) {
       clauses.push('d.mtime >= ?');
       params.push(Math.trunc(sinceMs));
@@ -404,11 +431,11 @@ export class Store {
 
     const where = clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '';
     const rows = this.db.prepare(`
-      SELECT d.id AS docId, c.id AS chunkId, d.path, d.title, d.ext, d.size, d.mtime, COALESCE(c.text, '') AS text
+      SELECT d.id AS docId, c.id AS chunkId, d.path, d.title, d.ext, d.size, d.mtime, d.pinned, COALESCE(c.text, '') AS text
       FROM documents d
       LEFT JOIN chunks c ON c.doc_id = d.id AND c.ord = 0
       ${where}
-      ORDER BY d.mtime DESC
+      ORDER BY d.pinned DESC, d.mtime DESC
       LIMIT ?
     `).all(...params, limit);
 
@@ -419,7 +446,7 @@ export class Store {
     if (!chunkIds || chunkIds.length === 0) return [];
     const placeholders = chunkIds.map(() => '?').join(',');
     return this.db.prepare(`
-      SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime
+      SELECT c.id AS chunkId, c.doc_id AS docId, c.text, d.path, d.title, d.ext, d.mtime, d.pinned
       FROM chunks c
       JOIN documents d ON d.id = c.doc_id
       WHERE c.id IN (${placeholders})

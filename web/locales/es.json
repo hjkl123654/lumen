@@ -94,5 +94,10 @@
   "exporting": "Exportando…",
   "importing": "Importando…",
   "importResult": "{imported} importados · {skipped} omitidos",
-  "importFailed": "Error al importar: {msg}"
+  "importFailed": "Error al importar: {msg}",
+  "pin": "Fijar",
+  "unpin": "Fijado",
+  "pinnedOnly": "⭐ Fijados",
+  "saveAsNote": "Guardar nota",
+  "savedAsNote": "Guardado"
 }

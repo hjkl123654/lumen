@@ -23,18 +23,24 @@ export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
   let sinceMs = null;
   let sinceRaw = null;
   let tag = null;
+  let pinned = false;
 
   for (const tok of tokens) {
     const m = tok.match(/^([a-zA-Z]+):(.+)$/);
     if (m) {
       const key = m[1].toLowerCase();
       const val = m[2].trim();
-      if ((key === 'source' || key === 'type') && VALID_SOURCES.has(val.toLowerCase())) {
-        source = val.toLowerCase();
+      const valLower = val.toLowerCase();
+      if ((key === 'pinned' && (valLower === 'true' || valLower === '1' || valLower === 'yes')) || (key === 'is' && valLower === 'pinned')) {
+        pinned = true;
+        continue;
+      }
+      if ((key === 'source' || key === 'type') && VALID_SOURCES.has(valLower)) {
+        source = valLower;
         continue;
       }
       if (key === 'ext' && val) {
-        const lower = val.toLowerCase();
+        const lower = valLower;
         ext = lower.startsWith('.') ? lower : `.${lower}`;
         continue;
       }
@@ -49,7 +55,7 @@ export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
         const parsedMs = parseSince(val, nowMs);
         if (parsedMs !== null) {
           sinceMs = parsedMs;
-          sinceRaw = val.toLowerCase();
+          sinceRaw = valLower;
           continue;
         }
       }
@@ -64,6 +70,7 @@ export function parseSearchQuery(rawQuery, nowMs = Date.now()) {
     sinceMs,
     sinceRaw,
     tag,
+    pinned,
   };
 }
 
@@ -134,6 +141,7 @@ export async function hybridSearch({
   sinceMs = null,
   source = null,
   tag = null,
+  pinned = false,
   resolveSource = null,
 }) {
   const t0 = performance.now();
@@ -147,6 +155,7 @@ export async function hybridSearch({
     ? String(source).trim().toLowerCase()
     : parsed.source;
   const normTag = normalizeTag(tag) || parsed.tag || null;
+  const pinnedOnly = Boolean(pinned || parsed.pinned);
   const tagDocIds = normTag && typeof store.getDocIdsByTag === 'function'
     ? store.getDocIdsByTag(normTag)
     : null;
@@ -156,6 +165,7 @@ export async function hybridSearch({
     ext: normExt,
     since: effectiveSinceRaw,
     tag: normTag,
+    pinned: pinnedOnly,
   };
 
   const vecCache = store.getVectorCache();
@@ -166,7 +176,7 @@ export async function hybridSearch({
     vecCache.ids.length > 0
   );
 
-  const hasFilters = Boolean(normSource || normExt || normTag || Number.isFinite(effectiveSinceMs));
+  const hasFilters = Boolean(normSource || normExt || normTag || pinnedOnly || Number.isFinite(effectiveSinceMs));
 
   if (!parsed.text) {
     if (!hasFilters) {
@@ -185,6 +195,7 @@ export async function hybridSearch({
       limit: fetchLimit,
       sinceMs: effectiveSinceMs,
       ext: normExt,
+      pinnedOnly,
     });
     let filteredRows = tagDocIds
       ? recentRows.filter((r) => tagDocIds.has(r.docId))
@@ -196,6 +207,7 @@ export async function hybridSearch({
         title: row.title,
         ext: row.ext,
         mtime: row.mtime,
+        pinned: Boolean(row.pinned),
         score: 1,
         matchedBy: ['recent'],
         snippet: makeSnippet(row.text, []),
@@ -315,6 +327,9 @@ export async function hybridSearch({
   if (tagDocIds) {
     sorted = sorted.filter(({ row }) => tagDocIds.has(row.docId));
   }
+  if (pinnedOnly) {
+    sorted = sorted.filter(({ row }) => Boolean(row.pinned));
+  }
 
   sorted = sorted.slice(0, limit);
   const tagsMap = sorted.length > 0 && typeof store.getTagsByDocIds === 'function'
@@ -328,6 +343,7 @@ export async function hybridSearch({
       title: row.title,
       ext: row.ext,
       mtime: row.mtime,
+      pinned: Boolean(row.pinned),
       score: Number(score.toFixed(6)),
       matchedBy: [...matchedBy],
       snippet: makeSnippet(row.text, terms),

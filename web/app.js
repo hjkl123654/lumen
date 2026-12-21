@@ -38,6 +38,7 @@
   const aiModelTag = document.getElementById('aiModelTag');
   const aiStatus = document.getElementById('aiStatus');
   const aiCopyBtn = document.getElementById('aiCopyBtn');
+  const aiSaveNoteBtn = document.getElementById('aiSaveNoteBtn');
   const aiCloseBtn = document.getElementById('aiCloseBtn');
   const aiAnswer = document.getElementById('aiAnswer');
   const aiError = document.getElementById('aiError');
@@ -52,6 +53,7 @@
   const previewOpenBtn = document.getElementById('previewOpenBtn');
   const previewCloseBtn = document.getElementById('previewCloseBtn');
   const previewModeBtn = document.getElementById('previewModeBtn');
+  const previewPinBtn = document.getElementById('previewPinBtn');
   const previewCopyBtn = document.getElementById('previewCopyBtn');
   const previewDeleteBtn = document.getElementById('previewDeleteBtn');
   const previewMarkdown = document.getElementById('previewMarkdown');
@@ -78,6 +80,7 @@
   const langSelect = document.getElementById('langSelect');
   const ocrLangSelect = document.getElementById('ocrLangSelect');
   const sinceSelect = document.getElementById('sinceSelect');
+  const pinnedToggleBtn = document.getElementById('pinnedToggleBtn');
   const recentSection = document.getElementById('recentSection');
   const recentList = document.getElementById('recentList');
 
@@ -178,6 +181,11 @@
     importing: 'Importing…',
     importResult: 'Imported {imported} · {skipped} skipped',
     importFailed: 'Import failed: {msg}',
+    pin: 'Pin',
+    unpin: 'Pinned',
+    pinnedOnly: '⭐ Pinned',
+    saveAsNote: 'Save as note',
+    savedAsNote: 'Saved to notes',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -187,6 +195,8 @@
   let selectedIndex = -1;
   let activeSource = '';
   let activeSince = '';
+  let activePinned = false;
+  let lastAiQuery = '';
   let previewDoc = null;
   let previewHistory = [];
   let previewRequestSeq = 0;
@@ -604,7 +614,7 @@
 
       const title = document.createElement('div');
       title.className = 'result-title';
-      title.textContent = item.title || 'Untitled';
+      title.textContent = `${item.pinned ? '★ ' : ''}${item.title || 'Untitled'}`;
 
       const badges = document.createElement('div');
       badges.className = 'result-badges';
@@ -827,7 +837,14 @@
     return ext === '.md' || ext === '.markdown';
   }
 
+  function updatePinButton() {
+    const isPinned = Boolean(previewDoc?.pinned);
+    previewPinBtn.classList.toggle('pinned', isPinned);
+    previewPinBtn.textContent = isPinned ? `★ ${t('unpin')}` : `☆ ${t('pin')}`;
+  }
+
   function updatePreviewModeButton() {
+    updatePinButton();
     if (!previewDoc || !isMarkdownDoc(previewDoc)) {
       previewModeBtn.classList.add('hidden');
       return;
@@ -1284,6 +1301,7 @@
       const params = new URLSearchParams({ limit: '12' });
       if (activeSource) params.set('source', activeSource);
       if (activeSince) params.set('since', activeSince);
+      if (activePinned) params.set('pinned', '1');
       const data = await fetch(`/api/recent?${params.toString()}`).then((r) => r.json());
       const items = data.results || [];
       recentList.replaceChildren();
@@ -1300,7 +1318,7 @@
         top.className = 'recent-card-top';
         const title = document.createElement('span');
         title.className = 'recent-card-title';
-        title.textContent = item.title || 'Untitled';
+        title.textContent = `${item.pinned ? '★ ' : ''}${item.title || 'Untitled'}`;
         const srcBadge = document.createElement('span');
         srcBadge.className = 'badge source';
         srcBadge.textContent = item.source || 'file';
@@ -1387,7 +1405,7 @@
       btn.className = 'source-pill' + (citedSet.has(s.index) ? ' cited' : '');
       btn.title = s.path || s.title || '';
       btn.textContent = `[${s.index}] ${s.title || 'Untitled'}`;
-      btn.addEventListener('click', () => openResult(s));
+      btn.addEventListener('click', () => openPreview(s.docId));
       aiSources.appendChild(btn);
     }
   }
@@ -1436,7 +1454,7 @@
                   selectedIndex = idxInResults;
                   updateSelection();
                 }
-                openResult(src);
+                openPreview(src.docId);
               });
             }
             p.appendChild(btn);
@@ -1472,6 +1490,7 @@
     // Ensure regular search results below stay in sync
     runSearch().catch(() => {});
 
+    lastAiQuery = query;
     lastAiAnswerText = '';
     lastAiSources = [];
     lastAiCited = [];
@@ -1493,7 +1512,15 @@
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, mode, model: selectedModel, stream: true }),
+        body: JSON.stringify({
+          query,
+          mode,
+          model: selectedModel,
+          source: activeSource || null,
+          since: activeSince || null,
+          pinned: activePinned,
+          stream: true,
+        }),
         signal: ac.signal,
       });
 
@@ -1586,6 +1613,7 @@
     const params = new URLSearchParams({ q, limit: '20' });
     if (activeSource) params.set('source', activeSource);
     if (activeSince) params.set('since', activeSince);
+    if (activePinned) params.set('pinned', '1');
     const payload = await fetch(`/api/search?${params.toString()}`).then((r) => r.json());
     renderResults(payload);
   }
@@ -1750,10 +1778,54 @@
     if (!lastAiAnswerText) return;
     try {
       await navigator.clipboard.writeText(lastAiAnswerText);
-      aiCopyBtn.textContent = 'Copied';
-      setTimeout(() => { aiCopyBtn.textContent = 'Copy'; }, 1500);
+      aiCopyBtn.textContent = t('copied');
+      setTimeout(() => { aiCopyBtn.textContent = t('copy'); }, 1500);
     } catch {
-      aiCopyBtn.textContent = 'Copy';
+      aiCopyBtn.textContent = t('copy');
+    }
+  });
+  aiSaveNoteBtn.addEventListener('click', async () => {
+    if (!lastAiAnswerText.trim()) return;
+    aiSaveNoteBtn.disabled = true;
+    try {
+      const srcLines = lastAiSources.map((s) => `- [${s.index}] ${s.title || 'Untitled'} (${s.path || ''})`);
+      const parts = [`# ${lastAiQuery || 'AI Answer'}`, '', lastAiAnswerText.trim()];
+      if (srcLines.length > 0) parts.push('', '## Sources', '', ...srcLines);
+      await apiJson('/api/notes', {
+        method: 'POST',
+        body: JSON.stringify({ text: parts.join('\n') }),
+      });
+      aiSaveNoteBtn.textContent = t('savedAsNote');
+      setTimeout(() => { aiSaveNoteBtn.textContent = t('saveAsNote'); }, 1800);
+      await refreshStatus();
+      loadTagCloud();
+      if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
+    } catch {
+      aiSaveNoteBtn.textContent = t('saveAsNote');
+    } finally {
+      aiSaveNoteBtn.disabled = false;
+    }
+  });
+  pinnedToggleBtn.addEventListener('click', () => {
+    activePinned = !activePinned;
+    pinnedToggleBtn.classList.toggle('active', activePinned);
+    if (searchInput.value.trim()) runSearch();
+    else loadRecentMemories();
+  });
+  previewPinBtn.addEventListener('click', async () => {
+    if (!previewDoc?.docId) return;
+    try {
+      const res = await apiJson('/api/pin', {
+        method: 'POST',
+        body: JSON.stringify({ docId: previewDoc.docId, pinned: !previewDoc.pinned }),
+      });
+      previewDoc.pinned = Boolean(res.pinned);
+      updatePinButton();
+      if (searchInput.value.trim()) runSearch();
+      else loadRecentMemories();
+    } catch {
+      // ignore pin failure
     }
   });
 

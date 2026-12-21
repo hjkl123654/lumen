@@ -16,6 +16,7 @@ import {
   samePath,
   saveConfig,
 } from '../src/config.js';
+import { runDoctor } from '../src/doctor.js';
 import { createEmbedder } from '../src/embedder.js';
 import { exportMemories, writeExportFile } from '../src/export.js';
 import { importMemories, readImportFile } from '../src/import.js';
@@ -41,10 +42,13 @@ Usage:
   lumen remove <dir>                     Remove a folder from index
   lumen folders                          List indexed folders
   lumen index                            Index all folders (and enabled screenshots) and exit
-  lumen search <query...> [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--json]
-                                         Search indexed files (also supports source:/ext:/tag:/since: inline)
-  lumen recent [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--json]
+  lumen search <query...> [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--pinned] [--json]
+                                         Search indexed files (also supports source:/ext:/tag:/since:/is:pinned inline)
+  lumen recent [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--pinned] [--json]
                                          List recently modified memories
+  lumen pin <docId> [--json]             Pin an important memory to the top
+  lumen unpin <docId> [--json]           Unpin a memory document
+  lumen doctor [--json]                  Run environment, index, OCR, Ollama, and extension diagnostics
   lumen tags [--limit N] [--json]        List extracted tags across indexed memories
   lumen export <file.json> [--source S] [--all] [--json]
                                          Export portable JSON backup of built-in memories (or --all)
@@ -87,7 +91,8 @@ function parseFlags(args) {
       a === '--summarize' ||
       a === '--allow-remote' ||
       a === '--all' ||
-      a === '--dry-run'
+      a === '--dry-run' ||
+      a === '--pinned'
     ) {
       flags[a.replace(/^-+/, '')] = true;
     } else if (
@@ -288,9 +293,9 @@ function makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir }
 
 async function cmdSearch(queryParts, flags) {
   const query = queryParts.join(' ').trim();
-  const hasFilters = Boolean(flags.source || flags.ext || flags.tag || flags.since);
+  const hasFilters = Boolean(flags.source || flags.ext || flags.tag || flags.since || flags.pinned);
   if (!query && !hasFilters) {
-    throw new Error('Usage: lumen search <query...> [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--json]');
+    throw new Error('Usage: lumen search <query...> [--limit N] [--source S] [--ext EXT] [--tag TAG] [--since 7d] [--pinned] [--json]');
   }
   const limit = flags.limit !== undefined ? Number(flags.limit) : 10;
   if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
@@ -316,6 +321,7 @@ async function cmdSearch(queryParts, flags) {
     ext: flags.ext || null,
     tag: flags.tag || null,
     sinceMs,
+    pinned: Boolean(flags.pinned),
     resolveSource,
   });
   store.close();
@@ -352,7 +358,7 @@ async function cmdRecent(flags) {
   const fetchLimit = tagFilter ? Math.min(200, limit * 5) : (sourceFilter ? Math.min(50, limit * 3) : limit);
   const tagDocIds = tagFilter ? store.getDocIdsByTag(tagFilter) : null;
 
-  const rawRows = store.listRecent({ limit: fetchLimit, sinceMs, ext: flags.ext || null });
+  const rawRows = store.listRecent({ limit: fetchLimit, sinceMs, ext: flags.ext || null, pinnedOnly: Boolean(flags.pinned) });
   let rows = (tagDocIds ? rawRows.filter((r) => tagDocIds.has(r.docId)) : rawRows).map((row) => {
     const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
     return {
@@ -390,6 +396,38 @@ async function cmdRecent(flags) {
     if (r.snippet) console.log(`   ${r.snippet}`);
     console.log('');
   }
+}
+
+async function cmdPin(docIdArg, pinned, flags) {
+  const docId = Number(docIdArg);
+  if (!Number.isInteger(docId) || docId <= 0) {
+    throw new Error(`Usage: lumen ${pinned ? 'pin' : 'unpin'} <docId> [--json]`);
+  }
+  const { dbPath } = ensureHome();
+  const store = new Store(dbPath);
+  const ok = store.setPinned(docId, pinned);
+  store.close();
+  if (!ok) throw new Error(`Document not found: ${docId}`);
+  if (flags.json) {
+    console.log(JSON.stringify({ docId, pinned }, null, 2));
+  } else {
+    console.log(`${pinned ? 'Pinned' : 'Unpinned'} doc #${docId}.`);
+  }
+}
+
+async function cmdDoctor(flags) {
+  const res = await runDoctor({ rootDir: ROOT_DIR });
+  if (flags.json) {
+    console.log(JSON.stringify(res, null, 2));
+  } else {
+    console.log(`Lumen v${PKG.version} Doctor:\n`);
+    for (const c of res.checks) {
+      const icon = c.status === 'pass' ? '✔' : c.status === 'warn' ? '⚠' : '✖';
+      console.log(`  ${icon} ${c.name.padEnd(10)} ${c.detail}`);
+    }
+    console.log(`\nOverall: ${res.ok ? 'healthy' : 'issues detected'}`);
+  }
+  if (!res.ok) process.exitCode = 1;
 }
 
 async function cmdTags(flags) {
@@ -1015,6 +1053,12 @@ async function main() {
     await cmdSearch(rest, flags);
   } else if (cmd === 'recent') {
     await cmdRecent(flags);
+  } else if (cmd === 'pin') {
+    await cmdPin(rest[0], true, flags);
+  } else if (cmd === 'unpin') {
+    await cmdPin(rest[0], false, flags);
+  } else if (cmd === 'doctor') {
+    await cmdDoctor(flags);
   } else if (cmd === 'tags') {
     await cmdTags(flags);
   } else if (cmd === 'export') {

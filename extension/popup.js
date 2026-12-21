@@ -5,7 +5,7 @@ import {
   parseTagInput,
 } from './lib/clipper.js';
 
-const CLIPPER_VERSION = '0.7.0';
+const CLIPPER_VERSION = '0.8.0';
 const IS_ZH = /^zh\b/i.test(navigator.language || '');
 
 const TEXT = IS_ZH

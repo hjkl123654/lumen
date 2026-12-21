@@ -94,5 +94,10 @@
   "exporting": "Exporting…",
   "importing": "Importing…",
   "importResult": "Imported {imported} · {skipped} skipped",
-  "importFailed": "Import failed: {msg}"
+  "importFailed": "Import failed: {msg}",
+  "pin": "Pin",
+  "unpin": "Pinned",
+  "pinnedOnly": "⭐ Pinned",
+  "saveAsNote": "Save as note",
+  "savedAsNote": "Saved to notes"
 }

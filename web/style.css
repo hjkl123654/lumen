@@ -1572,6 +1572,24 @@ button {
   color: #FDA4AF;
 }
 
+/* ---------------- Pinned Memories ---------------- */
+.pin-star {
+  color: #FACC15;
+  margin-right: 4px;
+}
+
+#previewPinBtn.pinned {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.14);
+  color: #FDE047;
+}
+
+#pinnedToggleBtn.active {
+  border-color: rgba(250, 204, 21, 0.55);
+  background: rgba(250, 204, 21, 0.14);
+  color: #FDE047;
+}
+
 .lang-select {
   max-width: 108px;
   padding: 4px 8px;

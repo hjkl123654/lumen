@@ -94,5 +94,10 @@
   "exporting": "正在匯出…",
   "importing": "正在匯入…",
   "importResult": "已匯入 {imported} 篇 · 略過 {skipped} 篇重複",
-  "importFailed": "匯入失敗：{msg}"
+  "importFailed": "匯入失敗：{msg}",
+  "pin": "釘選",
+  "unpin": "已釘選",
+  "pinnedOnly": "⭐ 僅看釘選",
+  "saveAsNote": "存為筆記",
+  "savedAsNote": "已存為筆記"
 }
