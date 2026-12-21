@@ -155,6 +155,11 @@ node bin/lumen.js plugins sync
 
 欢迎提交 Issue 或 PR！请参阅 [`CONTRIBUTING.md`](CONTRIBUTING.md) 与 [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)。
 
+## 🧰 更多本地优先 AI 开源工具
+
+- **[Oscillo](https://github.com/hjkl123654/oscillo)** — 面向 LLM API 与 AI Agent 的本地「Chrome DevTools」：零代码代理、Prompt 缓存 X 光机、请求级自动稳缓存器、混沌实验室与 `$0` CI 录制回放（[在线演练场](https://hjkl123654.github.io/oscillo)）。
+- **[ToolCrate](https://github.com/hjkl123654/toolcrate)** — 面向 MCP Server 的信任评分、Token 体检、跨客户端安全安装与防篡改锁文件工具。
+
 ## 📄 开源协议
 
 基于 [MIT License](LICENSE) 开源。Copyright © 2026 Lumen Contributors.

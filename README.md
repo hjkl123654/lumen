@@ -219,6 +219,11 @@ All brand assets in [`brand/`](brand/README.md) and [`splash/`](splash/index.htm
 
 Contributions, issues, and feature requests are welcome! Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) to get started.
 
+## 🧰 More Local-First AI Tools
+
+- **[Oscillo](https://github.com/hjkl123654/oscillo)** — Local-first Chrome DevTools for LLM APIs & AI agents: zero-code proxy, Prompt Cache X-Ray diffing, in-flight cache auto-stabilizer, Chaos Lab, and `$0` CI cassette replay ([Live Playground](https://hjkl123654.github.io/oscillo)).
+- **[ToolCrate](https://github.com/hjkl123654/toolcrate)** — Trust score, token-cost audit, safe cross-client install, and rug-pull SHA-256 lockfile for MCP servers.
+
 ## 📄 License
 
 Distributed under the [MIT License](LICENSE). Copyright © 2026 Lumen Contributors.
