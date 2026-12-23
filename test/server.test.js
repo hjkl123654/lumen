@@ -7,7 +7,7 @@ import { startLumenServer } from '../src/app.js';
 import { Indexer } from '../src/indexer.js';
 import { createServer } from '../src/server.js';
 import { Store } from '../src/store.js';
-import { createFakeEmbedder, createTempDir, removeTempDir, REPO_ROOT, startMockOllama } from './helpers.js';
+import { createFakeEmbedder, createTempDir, removeTempDir, REPO_ROOT, startMockOllama, startMockOpenAi } from './helpers.js';
 
 function rawHttpRequest({ port, method = 'GET', reqPath = '/', headers = {}, body = null }) {
   return new Promise((resolve, reject) => {
@@ -219,7 +219,7 @@ test('HTTP server security, status, search, and quick note creation', async () =
       headers: {
         'Content-Type': 'application/json',
         Origin: extOrigin,
-        'X-Lumen-Clipper': '0.9.0',
+        'X-Lumen-Clipper': '1.0.0',
       },
       body: JSON.stringify({
         title: 'Clipped Article',
@@ -424,6 +424,29 @@ test('HTTP server security, status, search, and quick note creation', async () =
       body: JSON.stringify({ date: '2026-12-21' }),
     });
     assert.equal(extDailyDenied.status, 403);
+
+    // Backlinks & direct wikilink resolution endpoints
+    const targetDoc = await fetch(`${baseUrl}/api/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '# Target Hub\n\nDestination note for links.' }),
+    }).then((r) => r.json());
+    const sourceDoc = await fetch(`${baseUrl}/api/notes`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: '# Source Note\n\nLinks directly to [[Target Hub]].' }),
+    }).then((r) => r.json());
+
+    const blRes = await fetch(`${baseUrl}/api/backlinks?docId=${targetDoc.docId}`);
+    assert.equal(blRes.status, 200);
+    const blJson = await blRes.json();
+    assert.ok(blJson.backlinks.some((b) => b.docId === sourceDoc.docId));
+
+    const resolveHit = await fetch(`${baseUrl}/api/resolve-link?target=${encodeURIComponent('Target Hub')}`).then((r) => r.json());
+    assert.equal(resolveHit.match?.docId, targetDoc.docId);
+
+    const resolveMiss = await fetch(`${baseUrl}/api/resolve-link?target=missing-note-xyz`).then((r) => r.json());
+    assert.equal(resolveMiss.match, null);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     store.close();
@@ -535,6 +558,40 @@ test('HTTP server LLM status, SSRF guard, JSON ask, and SSE streaming ask', asyn
       body: JSON.stringify({ query: 'coffee', source: 'screenshot', stream: false }),
     }).then((r) => r.json());
     assert.equal(filteredAsk.sources.length, 0);
+
+    // Switch to OpenAI-compatible provider (LM Studio / llama.cpp) and stream SSE
+    const openAiMock = await startMockOpenAi();
+    try {
+      const badProvider = await fetch(`${baseUrl}/api/llm/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'cloud-xyz' }),
+      });
+      assert.equal(badProvider.status, 400);
+
+      const switchRes = await fetch(`${baseUrl}/api/llm/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider: 'openai', baseUrl: openAiMock.baseUrl }),
+      });
+      assert.equal(switchRes.status, 200);
+      const switchJson = await switchRes.json();
+      assert.equal(switchJson.provider, 'openai');
+      assert.equal(switchJson.state, 'ready');
+      assert.equal(switchJson.activeModel, 'qwen2.5-7b-instruct');
+
+      const oaiAskRes = await fetch(`${baseUrl}/api/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: 'coffee temperature', stream: false }),
+      });
+      assert.equal(oaiAskRes.status, 200);
+      const oaiAsk = await oaiAskRes.json();
+      assert.equal(oaiAsk.model, 'qwen2.5-7b-instruct');
+      assert.ok(oaiAsk.answer.includes('92°C'));
+    } finally {
+      await openAiMock.close();
+    }
   } finally {
     await new Promise((resolve) => {
       server.closeAllConnections?.();

@@ -65,6 +65,7 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
     const toolNames = toolList.result.tools.map((t) => t.name).sort();
     assert.deepEqual(toolNames, [
       'add_note',
+      'get_backlinks',
       'get_memory',
       'get_or_create_daily_note',
       'list_recent_memories',
@@ -201,6 +202,24 @@ test('MCP handler supports initialize, ping, 6 tools, resources, and error codes
     assert.equal(d2.created, false);
     assert.equal(d2.docId, d1.docId);
 
+    // 10. get_backlinks
+    const linkNote = await handle({
+      jsonrpc: '2.0',
+      id: 100,
+      method: 'tools/call',
+      params: { name: 'add_note', arguments: { text: '# Linking Note\n\nPoints to [[SQLite Notes]].' } },
+    });
+    const linkData = JSON.parse(linkNote.result.content[0].text);
+    const backRes = await handle({
+      jsonrpc: '2.0',
+      id: 101,
+      method: 'tools/call',
+      params: { name: 'get_backlinks', arguments: { docId: firstDocId, limit: 10 } },
+    });
+    assert.equal(backRes.result.isError, false);
+    const backData = JSON.parse(backRes.result.content[0].text);
+    assert.ok(backData.backlinks.some((b) => b.docId === linkData.docId));
+
     // resources/list & resources/read
     const resList = await handle({ jsonrpc: '2.0', id: 10, method: 'resources/list' });
     assert.ok(resList.result.resources.length >= 3);
@@ -277,7 +296,7 @@ test('lumen mcp stdio subprocess emits strictly valid JSON-RPC on stdout', async
     assert.equal(parsed[0].id, 1);
     assert.equal(parsed[0].result.serverInfo.name, 'lumen');
     assert.equal(parsed[1].id, 2);
-    assert.equal(parsed[1].result.tools.length, 9);
+    assert.equal(parsed[1].result.tools.length, 10);
     assert.equal(parsed[2].id, 3);
     assert.equal(parsed[2].result.isError, false);
   } finally {

@@ -138,13 +138,21 @@
 
       <section class="sidebar-section">
         <div class="section-head">
-          <h2 data-i18n="localAi">Local AI (Ollama)</h2>
+          <h2 data-i18n="localAi">Local AI</h2>
           <div class="head-actions">
             <span class="semantic-badge offline" id="llmBadge">checking</span>
-            <button type="button" class="btn-ghost" id="refreshLlmBtn" title="Refresh Ollama status">↻</button>
+            <button type="button" class="btn-ghost" id="refreshLlmBtn" title="Refresh local AI status">↻</button>
           </div>
         </div>
-        <select class="llm-select" id="llmModelSelect" aria-label="Ollama model">
+        <select class="llm-select" id="llmProviderSelect" aria-label="Local AI provider">
+          <option value="ollama" data-i18n="llmProviderOllama">Ollama</option>
+          <option value="openai" data-i18n="llmProviderOpenAi">OpenAI-compatible (LM Studio / llama.cpp)</option>
+        </select>
+        <form class="llm-url-form" id="llmUrlForm">
+          <input type="text" id="llmUrlInput" placeholder="http://127.0.0.1:11434" data-i18n-placeholder="llmBaseUrlPlaceholder" autocomplete="off">
+          <button type="submit" class="btn-secondary btn-compact" id="llmUrlSaveBtn" data-i18n="save">Save</button>
+        </form>
+        <select class="llm-select" id="llmModelSelect" aria-label="Local AI model">
           <option value="auto">Auto (first chat model)</option>
         </select>
         <p class="llm-hint" id="llmHint"></p>
@@ -292,9 +300,19 @@
       <div class="modal-path" id="previewPath"></div>
       <div class="modal-body" id="previewBody">
         <img class="preview-image hidden" id="previewImage" alt="Screenshot preview">
-        <textarea class="preview-editor hidden" id="previewEditor" spellcheck="false"></textarea>
+        <div class="preview-edit-split hidden" id="previewEditSplit">
+          <textarea class="preview-editor" id="previewEditor" spellcheck="false"></textarea>
+          <div class="preview-live-pane" id="previewLivePane">
+            <div class="preview-live-label" data-i18n="livePreview">Live Preview</div>
+            <div class="preview-markdown preview-live-markdown" id="previewLiveMarkdown"></div>
+          </div>
+        </div>
         <div class="preview-markdown hidden" id="previewMarkdown"></div>
         <pre class="preview-text" id="previewText"></pre>
+        <section class="preview-related hidden" id="previewBacklinksSection">
+          <h4 class="preview-related-heading" data-i18n="backlinks">Backlinks</h4>
+          <div class="preview-related-list" id="previewBacklinksList"></div>
+        </section>
         <section class="preview-related hidden" id="previewRelatedSection">
           <h4 class="preview-related-heading" data-i18n="relatedMemories">Related Memories</h4>
           <div class="preview-related-list" id="previewRelatedList"></div>

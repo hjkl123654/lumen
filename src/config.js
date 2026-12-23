@@ -5,6 +5,7 @@ import path from 'node:path';
 export const DEFAULT_MODEL = 'Xenova/multilingual-e5-small';
 export const DEFAULT_PORT = 4242;
 export const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434';
+export const DEFAULT_OPENAI_URL = 'http://127.0.0.1:1234';
 export const DEFAULT_LLM_MAX_SOURCES = 5;
 
 export function isLoopbackUrl(rawUrl) {
@@ -116,6 +117,7 @@ export function defaultConfig() {
       },
     },
     llm: {
+      provider: 'ollama',
       baseUrl: DEFAULT_OLLAMA_URL,
       model: null,
       maxSources: DEFAULT_LLM_MAX_SOURCES,
@@ -125,7 +127,9 @@ export function defaultConfig() {
 
 function normalizeLlm(rawLlm) {
   const raw = rawLlm && typeof rawLlm === 'object' ? rawLlm : {};
-  let baseUrl = DEFAULT_OLLAMA_URL;
+  const provider = String(raw.provider || '').trim().toLowerCase() === 'openai' ? 'openai' : 'ollama';
+  const fallbackUrl = provider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
+  let baseUrl = fallbackUrl;
   if (typeof raw.baseUrl === 'string' && raw.baseUrl.trim()) {
     try {
       const trimmed = raw.baseUrl.trim().replace(/\/+$/, '');
@@ -134,7 +138,7 @@ function normalizeLlm(rawLlm) {
         baseUrl = trimmed;
       }
     } catch {
-      baseUrl = DEFAULT_OLLAMA_URL;
+      baseUrl = fallbackUrl;
     }
   }
   const model = typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : null;
@@ -142,7 +146,7 @@ function normalizeLlm(rawLlm) {
   const maxSources = Number.isInteger(maxRaw) && maxRaw >= 1 && maxRaw <= 10
     ? maxRaw
     : DEFAULT_LLM_MAX_SOURCES;
-  return { baseUrl, model, maxSources };
+  return { provider, baseUrl, model, maxSources };
 }
 
 function normalizeCapture(rawCapture) {

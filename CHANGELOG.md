@@ -2,6 +2,19 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [1.0.0] - 2026-12-23
+
+### Added
+- **Universal Local AI Providers (`src/llm/openai.js`, `src/llm/provider.js`)**: First-class support for both **Ollama** (`127.0.0.1:11434`) and **OpenAI-compatible** local servers (**LM Studio**, **llama.cpp**, **vLLM**, **Jan**, default `127.0.0.1:1234`) with SSE streaming, optional `LUMEN_LLM_API_KEY`, loopback SSRF protection, provider/URL controls in the Web UI sidebar, and `lumen llm config --provider ollama|openai --url URL`.
+- **Indexed Bidirectional Backlinks & Direct `[[wikilink]]` Navigation (`document_links`)**: Automatic SQLite `document_links` table with one-time legacy backfill, `GET /api/backlinks`, `GET /api/resolve-link`, `lumen backlinks <docId>`, MCP 10th tool `get_backlinks`, preview Backlinks panel, and direct in-app navigation when clicking `[[wikilinks]]` (falling back to search when unresolved).
+- **Split-Pane Live Markdown Editor**: Editing any built-in Markdown note or web clip now opens a side-by-side live safe-DOM preview pane that updates as you type (zero `innerHTML`).
+- **Formatted Safe AI Answers**: Local AI answer cards now safely render `**bold**` and `` `code` `` inline formatting alongside clickable `[1]`/`[2]` citations using pure DOM APIs.
+- **SQLite & UI Performance Tuning**: Added WAL pragmas (`synchronous=NORMAL`, `temp_store=MEMORY`, `busy_timeout=5000`), composite indexes (`idx_chunks_doc_ord`, `idx_documents_pinned_mtime`), `AbortController` cancellation for stale search requests, and indexed `document_links` graph construction (capturing wikilinks in long documents beyond chunk 4).
+- **Locale Expansion**: Added 5 new keys (`llmProviderOllama`, `llmProviderOpenAi`, `llmBaseUrlPlaceholder`, `backlinks`, `livePreview`) across all 10 UI locales (**115 keys each**, 100% parity).
+
+### Fixed
+- **Daylight Light Theme Knowledge Graph**: Node strokes, labels, and semantic edges now adapt cleanly when switching to the light theme.
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

@@ -15,7 +15,7 @@ test('runDoctor reports healthy core checks and covers all 8 diagnostics', async
       'sqlite',
       'semantic',
       'ocr',
-      'ollama',
+      'llm',
       'plugins',
       'extension',
     ]);

@@ -29,6 +29,9 @@
   const clipboardNotice = document.getElementById('clipboardNotice');
   const llmBadge = document.getElementById('llmBadge');
   const refreshLlmBtn = document.getElementById('refreshLlmBtn');
+  const llmProviderSelect = document.getElementById('llmProviderSelect');
+  const llmUrlForm = document.getElementById('llmUrlForm');
+  const llmUrlInput = document.getElementById('llmUrlInput');
   const llmModelSelect = document.getElementById('llmModelSelect');
   const llmHint = document.getElementById('llmHint');
   const askAiBtn = document.getElementById('askAiBtn');
@@ -45,6 +48,7 @@
   const aiSources = document.getElementById('aiSources');
   const sourceFilters = document.getElementById('sourceFilters');
   const previewModal = document.getElementById('previewModal');
+  const previewModalPanel = previewModal.querySelector('.modal-panel');
   const previewTitle = document.getElementById('previewTitle');
   const previewSourceBadge = document.getElementById('previewSourceBadge');
   const previewPath = document.getElementById('previewPath');
@@ -60,8 +64,13 @@
   const previewEditBtn = document.getElementById('previewEditBtn');
   const previewSaveEditBtn = document.getElementById('previewSaveEditBtn');
   const previewCancelEditBtn = document.getElementById('previewCancelEditBtn');
+  const previewEditSplit = document.getElementById('previewEditSplit');
   const previewEditor = document.getElementById('previewEditor');
+  const previewLivePane = document.getElementById('previewLivePane');
+  const previewLiveMarkdown = document.getElementById('previewLiveMarkdown');
   const previewBackBtn = document.getElementById('previewBackBtn');
+  const previewBacklinksSection = document.getElementById('previewBacklinksSection');
+  const previewBacklinksList = document.getElementById('previewBacklinksList');
   const previewRelatedSection = document.getElementById('previewRelatedSection');
   const previewRelatedList = document.getElementById('previewRelatedList');
   const tagCloudSection = document.getElementById('tagCloudSection');
@@ -102,7 +111,10 @@
     clipboardNotice: 'Passwords & API keys are filtered automatically; data never leaves this device.',
     ocrLangLabel: 'OCR Language',
     ocrLangAuto: 'Auto-detect',
-    localAi: 'Local AI (Ollama)',
+    localAi: 'Local AI',
+    llmProviderOllama: 'Ollama',
+    llmProviderOpenAi: 'OpenAI-compatible (LM Studio / llama.cpp)',
+    llmBaseUrlPlaceholder: 'http://127.0.0.1:11434',
     autoChatModel: 'Auto (first chat model)',
     autoChatModelNamed: 'Auto ({model})',
     configuredSuffix: '{model} (configured)',
@@ -201,6 +213,8 @@
     shortcutSearch: 'Focus search',
     shortcutGraph: 'Open Knowledge Graph',
     shortcutDaily: 'Open Today\'s Daily Note',
+    backlinks: 'Backlinks',
+    livePreview: 'Live Preview',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -329,6 +343,7 @@
   }
   let pollTimer = null;
   let aiAbort = null;
+  let searchAbort = null;
   let lastAiAnswerText = '';
   let lastAiSources = [];
   let lastAiCited = [];
@@ -751,7 +766,19 @@
         btn.type = 'button';
         btn.className = 'wikilink-btn';
         btn.textContent = label;
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
+          try {
+            const res = await fetch(`/api/resolve-link?target=${encodeURIComponent(target)}`);
+            if (res.ok) {
+              const data = await res.json();
+              if (data?.match?.docId) {
+                openPreview(data.match.docId, { pushHistory: true });
+                return;
+              }
+            }
+          } catch {
+            // fall through to search
+          }
           closePreview();
           searchInput.value = target;
           runSearch();
@@ -971,13 +998,21 @@
 
   function setPreviewEditing(active) {
     previewEditing = Boolean(active);
-    previewEditor.classList.toggle('hidden', !previewEditing);
+    const md = Boolean(previewDoc && isMarkdownDoc(previewDoc));
+    previewEditSplit.classList.toggle('hidden', !previewEditing);
+    previewLivePane.classList.toggle('hidden', !md);
+    if (previewModalPanel) {
+      previewModalPanel.classList.toggle('editing-split', previewEditing && md);
+    }
     previewSaveEditBtn.classList.toggle('hidden', !previewEditing);
     previewCancelEditBtn.classList.toggle('hidden', !previewEditing);
     previewEditBtn.classList.toggle('hidden', previewEditing || !previewDoc?.canEdit);
-    previewModeBtn.classList.toggle('hidden', previewEditing || !previewDoc || !isMarkdownDoc(previewDoc));
+    previewModeBtn.classList.toggle('hidden', previewEditing || !md);
     if (previewEditing) {
       previewEditor.value = previewDoc?.text || '';
+      if (md) {
+        renderMarkdownSafe(previewLiveMarkdown, previewEditor.value);
+      }
       previewMarkdown.classList.add('hidden');
       previewText.classList.add('hidden');
       previewEditor.focus();
@@ -988,20 +1023,59 @@
 
   function closePreview() {
     previewModal.classList.add('hidden');
+    if (previewModalPanel) previewModalPanel.classList.remove('editing-split');
     previewDoc = null;
     previewHistory = [];
     previewRequestSeq++;
     previewEditing = false;
-    previewEditor.classList.add('hidden');
+    previewEditSplit.classList.add('hidden');
     previewSaveEditBtn.classList.add('hidden');
     previewCancelEditBtn.classList.add('hidden');
     previewEditBtn.classList.add('hidden');
     previewBackBtn.classList.add('hidden');
+    previewBacklinksSection.classList.add('hidden');
+    previewBacklinksList.replaceChildren();
     previewRelatedSection.classList.add('hidden');
     previewRelatedList.replaceChildren();
     deleteArmed = false;
     previewDeleteBtn.classList.remove('confirming');
     previewDeleteBtn.textContent = t('delete');
+  }
+
+  function renderBacklinks(items) {
+    previewBacklinksList.replaceChildren();
+    if (!Array.isArray(items) || items.length === 0) {
+      previewBacklinksSection.classList.add('hidden');
+      return;
+    }
+    previewBacklinksSection.classList.remove('hidden');
+    for (const item of items) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'related-card';
+
+      const top = document.createElement('div');
+      top.className = 'related-card-top';
+      const title = document.createElement('span');
+      title.className = 'related-card-title';
+      title.textContent = `${item.pinned ? '★ ' : ''}${item.title || t('untitled')}`;
+      const srcBadge = document.createElement('span');
+      srcBadge.className = 'badge source';
+      srcBadge.textContent = item.source || 'file';
+      top.append(title, srcBadge);
+
+      const meta = document.createElement('div');
+      meta.className = 'related-card-meta';
+      const extSpan = document.createElement('span');
+      extSpan.textContent = item.ext || '';
+      const timeSpan = document.createElement('span');
+      timeSpan.textContent = formatRelativeTime(item.mtime);
+      meta.append(extSpan, timeSpan);
+
+      card.append(top, meta);
+      card.addEventListener('click', () => openPreview(item.docId, { pushHistory: true }));
+      previewBacklinksList.appendChild(card);
+    }
   }
 
   function renderRelatedMemories(items) {
@@ -1054,6 +1128,8 @@
     }
     const reqSeq = ++previewRequestSeq;
     previewBackBtn.classList.toggle('hidden', previewHistory.length === 0);
+    previewBacklinksSection.classList.add('hidden');
+    previewBacklinksList.replaceChildren();
     previewRelatedSection.classList.add('hidden');
     previewRelatedList.replaceChildren();
     deleteArmed = false;
@@ -1061,7 +1137,8 @@
     previewDeleteBtn.classList.add('hidden');
     previewDeleteBtn.textContent = t('delete');
     previewEditing = false;
-    previewEditor.classList.add('hidden');
+    if (previewModalPanel) previewModalPanel.classList.remove('editing-split');
+    previewEditSplit.classList.add('hidden');
     previewSaveEditBtn.classList.add('hidden');
     previewCancelEditBtn.classList.add('hidden');
     previewEditBtn.classList.add('hidden');
@@ -1076,6 +1153,10 @@
     previewImage.classList.add('hidden');
     previewImage.removeAttribute('src');
     previewModal.classList.remove('hidden');
+
+    const backlinksPromise = fetch(`/api/backlinks?docId=${encodeURIComponent(docId)}&limit=20`)
+      .then((r) => (r.ok ? r.json() : { backlinks: [] }))
+      .catch(() => ({ backlinks: [] }));
 
     const relatedPromise = fetch(`/api/related?docId=${encodeURIComponent(docId)}&limit=5`)
       .then((r) => (r.ok ? r.json() : { results: [] }))
@@ -1098,8 +1179,9 @@
         previewImage.classList.remove('hidden');
       }
       renderPreviewContent();
-      const relatedData = await relatedPromise;
+      const [backlinksData, relatedData] = await Promise.all([backlinksPromise, relatedPromise]);
       if (reqSeq === previewRequestSeq) {
+        renderBacklinks(backlinksData.backlinks || []);
         renderRelatedMemories(relatedData.results || []);
       }
     } catch (err) {
@@ -1279,13 +1361,19 @@
       }
     }
 
+    const isLight = document.documentElement.dataset.theme === 'light';
+    const nodeStroke = isLight ? '#FFFFFF' : '#0B0B1A';
+    const labelActive = isLight ? '#0F172A' : '#E2E8F0';
+    const labelMuted = isLight ? '#94A3B8' : '#64748B';
+    const semanticEdgeColor = isLight ? '#64748B' : '#94A3B8';
+
     for (const e of graphState.edges) {
       const a = graphState.nodeById.get(e.source);
       const b = graphState.nodeById.get(e.target);
       if (!a || !b) continue;
       const active = hovered && (e.source === hovered.id || e.target === hovered.id);
       ctx.globalAlpha = hovered ? (active ? 0.92 : 0.08) : (e.type === 'wikilink' ? 0.65 : e.type === 'tag' ? 0.45 : 0.28);
-      ctx.strokeStyle = e.type === 'wikilink' ? '#22D3EE' : e.type === 'tag' ? '#F472B6' : '#94A3B8';
+      ctx.strokeStyle = e.type === 'wikilink' ? '#22D3EE' : e.type === 'tag' ? '#F472B6' : semanticEdgeColor;
       ctx.lineWidth = (active ? 2 : 1.1) / graphState.zoom;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -1312,12 +1400,12 @@
       ctx.fillStyle = col;
       ctx.fill();
       ctx.lineWidth = 1.5 / graphState.zoom;
-      ctx.strokeStyle = '#0B0B1A';
+      ctx.strokeStyle = nodeStroke;
       ctx.stroke();
 
       if (graphState.zoom >= 0.72 || hovered === n || (hovered && neighborIds.has(n.id))) {
         const label = n.title.length > 22 ? `${n.title.slice(0, 22)}…` : n.title;
-        ctx.fillStyle = active ? '#E2E8F0' : '#64748B';
+        ctx.fillStyle = active ? labelActive : labelMuted;
         ctx.fillText(label, n.x + n.r + 5, n.y);
       }
     }
@@ -1446,13 +1534,19 @@
     }
   }
 
-  // ---------------- Local AI (Ollama) ----------------
+  // ---------------- Local AI (Ollama / OpenAI-compatible) ----------------
   function renderLlmStatus(data) {
     lastLlmData = data;
     const state = data.state || 'offline';
     llmBadge.className = `semantic-badge ${state}`;
     llmBadge.textContent = state;
     llmHint.textContent = data.message || '';
+    if (llmProviderSelect) {
+      llmProviderSelect.value = data.provider === 'openai' ? 'openai' : 'ollama';
+    }
+    if (llmUrlInput && document.activeElement !== llmUrlInput) {
+      llmUrlInput.value = data.baseUrl || '';
+    }
 
     const prevValue = data.configuredModel || 'auto';
     llmModelSelect.replaceChildren();
@@ -1526,42 +1620,55 @@
         continue;
       }
 
-      const re = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+      const re = /(\*\*[^*]+\*\*|`[^`]+`|\[(\d+(?:\s*,\s*\d+)*)\])/g;
       let last = 0;
       let match;
       while ((match = re.exec(line)) !== null) {
         if (match.index > last) {
           p.appendChild(document.createTextNode(line.slice(last, match.index)));
         }
-        const nums = match[1]
-          .split(',')
-          .map((x) => Number(x.trim()))
-          .filter((n) => Number.isInteger(n) && n >= 1 && n <= maxIdx);
+        const token = match[0];
+        if (token.startsWith('**') && token.endsWith('**')) {
+          const strong = document.createElement('strong');
+          strong.textContent = token.slice(2, -2);
+          p.appendChild(strong);
+        } else if (token.startsWith('`') && token.endsWith('`')) {
+          const code = document.createElement('code');
+          code.textContent = token.slice(1, -1);
+          p.appendChild(code);
+        } else if (match[2] !== undefined) {
+          const nums = match[2]
+            .split(',')
+            .map((x) => Number(x.trim()))
+            .filter((n) => Number.isInteger(n) && n >= 1 && n <= maxIdx);
 
-        if (nums.length === 0) {
-          p.appendChild(document.createTextNode(match[0]));
-        } else {
-          for (const n of nums) {
-            const src = byIndex.get(n);
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'cite-pill';
-            btn.textContent = `[${n}]`;
-            if (src) {
-              btn.title = `${src.title || 'Untitled'} — ${src.path || ''}`;
-              btn.addEventListener('click', () => {
-                const idxInResults = currentResults.findIndex((r) => r.docId === src.docId);
-                if (idxInResults >= 0) {
-                  selectedIndex = idxInResults;
-                  updateSelection();
-                }
-                openPreview(src.docId);
-              });
+          if (nums.length === 0) {
+            p.appendChild(document.createTextNode(token));
+          } else {
+            for (const n of nums) {
+              const src = byIndex.get(n);
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.className = 'cite-pill';
+              btn.textContent = `[${n}]`;
+              if (src) {
+                btn.title = `${src.title || 'Untitled'} — ${src.path || ''}`;
+                btn.addEventListener('click', () => {
+                  const idxInResults = currentResults.findIndex((r) => r.docId === src.docId);
+                  if (idxInResults >= 0) {
+                    selectedIndex = idxInResults;
+                    updateSelection();
+                  }
+                  openPreview(src.docId);
+                });
+              }
+              p.appendChild(btn);
             }
-            p.appendChild(btn);
           }
+        } else {
+          p.appendChild(document.createTextNode(token));
         }
-        last = match.index + match[0].length;
+        last = match.index + token.length;
       }
       if (last < line.length) {
         p.appendChild(document.createTextNode(line.slice(last)));
@@ -1707,6 +1814,10 @@
 
   async function runSearch() {
     const q = searchInput.value.trim();
+    if (searchAbort) {
+      searchAbort.abort();
+      searchAbort = null;
+    }
     if (!q) {
       renderResults({ mode: modePill.textContent.toLowerCase(), tookMs: 0, results: [] });
       return;
@@ -1715,8 +1826,22 @@
     if (activeSource) params.set('source', activeSource);
     if (activeSince) params.set('since', activeSince);
     if (activePinned) params.set('pinned', '1');
-    const payload = await fetch(`/api/search?${params.toString()}`).then((r) => r.json());
-    renderResults(payload);
+    const ac = new AbortController();
+    searchAbort = ac;
+    try {
+      const res = await fetch(`/api/search?${params.toString()}`, { signal: ac.signal });
+      if (!res.ok) return;
+      const payload = await res.json();
+      if (searchAbort === ac) {
+        renderResults(payload);
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        console.warn('Search failed:', err);
+      }
+    } finally {
+      if (searchAbort === ac) searchAbort = null;
+    }
   }
 
   // ---------------- Event Listeners ----------------
@@ -1877,6 +2002,35 @@
 
   refreshLlmBtn.addEventListener('click', refreshLlmStatus);
 
+  llmProviderSelect.addEventListener('change', async () => {
+    try {
+      const data = await apiJson('/api/llm/config', {
+        method: 'POST',
+        body: JSON.stringify({ provider: llmProviderSelect.value }),
+      });
+      renderLlmStatus(data);
+    } catch (err) {
+      llmHint.textContent = err.message;
+    }
+  });
+
+  llmUrlForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const data = await apiJson('/api/llm/config', {
+        method: 'POST',
+        body: JSON.stringify({
+          provider: llmProviderSelect.value,
+          baseUrl: llmUrlInput.value.trim(),
+        }),
+      });
+      llmUrlInput.blur();
+      renderLlmStatus(data);
+    } catch (err) {
+      llmHint.textContent = err.message;
+    }
+  });
+
   llmModelSelect.addEventListener('change', async () => {
     const val = llmModelSelect.value;
     try {
@@ -2002,6 +2156,11 @@
   });
   previewEditBtn.addEventListener('click', () => setPreviewEditing(true));
   previewCancelEditBtn.addEventListener('click', () => setPreviewEditing(false));
+  previewEditor.addEventListener('input', () => {
+    if (previewEditing && previewDoc && isMarkdownDoc(previewDoc)) {
+      renderMarkdownSafe(previewLiveMarkdown, previewEditor.value);
+    }
+  });
   previewSaveEditBtn.addEventListener('click', async () => {
     if (!previewDoc?.canEdit) return;
     const text = previewEditor.value;

@@ -10,7 +10,10 @@
   "clipboardNotice": "已自动过滤密码与 API 密钥；所有数据仅保留在本机。",
   "ocrLangLabel": "OCR 识别语言",
   "ocrLangAuto": "自动检测",
-  "localAi": "本地 AI (Ollama)",
+  "localAi": "本地 AI",
+  "llmProviderOllama": "Ollama",
+  "llmProviderOpenAi": "兼容 OpenAI（LM Studio / llama.cpp）",
+  "llmBaseUrlPlaceholder": "http://127.0.0.1:11434",
   "autoChatModel": "自动（首个对话模型）",
   "autoChatModelNamed": "自动（{model}）",
   "configuredSuffix": "{model}（已配置）",
@@ -108,5 +111,7 @@
   "droppedSaved": "已导入 {n} 个文件",
   "shortcutSearch": "聚焦搜索框",
   "shortcutGraph": "打开知识图谱",
-  "shortcutDaily": "打开今日笔记"
+  "shortcutDaily": "打开今日笔记",
+  "backlinks": "反向链接",
+  "livePreview": "实时预览"
 }

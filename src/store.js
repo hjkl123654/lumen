@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { extractTagsFromText, normalizeTag } from './tags.js';
+import { extractTagsFromText, extractWikiLinks, normalizeTag } from './tags.js';
 
 function escapeLike(term) {
   return term.replace(/[\\%_]/g, '\\$&');
@@ -29,6 +29,9 @@ export class Store {
     this.db.exec(`
       PRAGMA journal_mode=WAL;
       PRAGMA foreign_keys=ON;
+      PRAGMA synchronous=NORMAL;
+      PRAGMA temp_store=MEMORY;
+      PRAGMA busy_timeout=5000;
       CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
       CREATE TABLE IF NOT EXISTS documents(
         id INTEGER PRIMARY KEY,
@@ -47,6 +50,7 @@ export class Store {
         embedding BLOB
       );
       CREATE INDEX IF NOT EXISTS idx_chunks_doc ON chunks(doc_id);
+      CREATE INDEX IF NOT EXISTS idx_chunks_doc_ord ON chunks(doc_id, ord);
       CREATE VIRTUAL TABLE IF NOT EXISTS chunks_fts USING fts5(
         text,
         content='chunks',
@@ -69,9 +73,17 @@ export class Store {
         PRIMARY KEY (doc_id, tag)
       );
       CREATE INDEX IF NOT EXISTS idx_document_tags_tag ON document_tags(tag);
+      CREATE TABLE IF NOT EXISTS document_links(
+        doc_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+        target TEXT NOT NULL,
+        PRIMARY KEY (doc_id, target)
+      );
+      CREATE INDEX IF NOT EXISTS idx_document_links_target ON document_links(target);
     `);
     this._ensurePinnedColumn();
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_documents_pinned_mtime ON documents(pinned DESC, mtime DESC);');
     this._backfillTagsIfNeeded();
+    this._backfillLinksIfNeeded();
   }
 
   _ensurePinnedColumn() {
@@ -107,6 +119,36 @@ export class Store {
     }
   }
 
+  _backfillLinksIfNeeded() {
+    const done = this.db.prepare("SELECT value FROM meta WHERE key = 'links_backfilled_v1'").get();
+    if (done) return;
+
+    const docs = this.db.prepare('SELECT id FROM documents').all();
+    const getChunks = this.db.prepare('SELECT text FROM chunks WHERE doc_id = ? ORDER BY ord ASC');
+    const insertLink = this.db.prepare('INSERT OR IGNORE INTO document_links(doc_id, target) VALUES (?, ?)');
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const d of docs) {
+        const chunks = getChunks.all(d.id);
+        if (chunks.length === 0) continue;
+        const links = [...new Set(
+          extractWikiLinks(chunks.map((c) => c.text).join('\n\n'))
+            .map((l) => l.trim().toLowerCase())
+            .filter(Boolean)
+        )];
+        for (const target of links) {
+          insertLink.run(d.id, target);
+        }
+      }
+      this.db.prepare("INSERT OR REPLACE INTO meta(key, value) VALUES ('links_backfilled_v1', '1')").run();
+      this.db.exec('COMMIT');
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
   _bumpVersion() {
     this.version++;
   }
@@ -123,9 +165,15 @@ export class Store {
   upsertDocument({ path: filePath, title, ext, size, mtime }, chunkTexts, explicitTags = undefined) {
     const resolved = path.resolve(filePath);
     const now = Date.now();
+    const joinedText = chunkTexts.join('\n\n');
     const tags = Array.isArray(explicitTags)
       ? [...new Set(explicitTags.map(normalizeTag).filter(Boolean))]
-      : extractTagsFromText(chunkTexts.join('\n\n'));
+      : extractTagsFromText(joinedText);
+    const links = [...new Set(
+      extractWikiLinks(joinedText)
+        .map((l) => l.trim().toLowerCase())
+        .filter(Boolean)
+    )];
 
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -138,6 +186,7 @@ export class Store {
         ).run(title, ext, size, mtime, now, docId);
         this.db.prepare('DELETE FROM chunks WHERE doc_id = ?').run(docId);
         this.db.prepare('DELETE FROM document_tags WHERE doc_id = ?').run(docId);
+        this.db.prepare('DELETE FROM document_links WHERE doc_id = ?').run(docId);
       } else {
         const info = this.db.prepare(
           'INSERT INTO documents(path, title, ext, size, mtime, indexed_at) VALUES (?, ?, ?, ?, ?, ?)'
@@ -158,6 +207,15 @@ export class Store {
         );
         for (const t of tags) {
           insertTag.run(docId, t);
+        }
+      }
+
+      if (links.length > 0) {
+        const insertLink = this.db.prepare(
+          'INSERT OR IGNORE INTO document_links(doc_id, target) VALUES (?, ?)'
+        );
+        for (const target of links) {
+          insertLink.run(docId, target);
         }
       }
       this.db.exec('COMMIT');
@@ -227,7 +285,89 @@ export class Store {
     const embedded = this.db.prepare('SELECT COUNT(*) AS c FROM chunks WHERE embedding IS NOT NULL').get().c;
     const tags = this.db.prepare('SELECT COUNT(DISTINCT tag) AS c FROM document_tags').get().c;
     const pinned = this.db.prepare('SELECT COUNT(*) AS c FROM documents WHERE pinned = 1').get().c;
-    return { docs, chunks, embedded, tags, pinned };
+    const links = this.db.prepare('SELECT COUNT(*) AS c FROM document_links').get().c;
+    return { docs, chunks, embedded, tags, pinned, links };
+  }
+
+  getOutgoingLinks(docId) {
+    const rows = this.db
+      .prepare('SELECT target FROM document_links WHERE doc_id = ? ORDER BY target ASC')
+      .all(Number(docId));
+    return rows.map((r) => r.target);
+  }
+
+  getLinksByDocIds(docIds) {
+    const map = new Map();
+    if (!docIds || docIds.length === 0) return map;
+    const placeholders = docIds.map(() => '?').join(',');
+    const rows = this.db.prepare(`
+      SELECT doc_id AS docId, target
+      FROM document_links
+      WHERE doc_id IN (${placeholders})
+      ORDER BY target ASC
+    `).all(...docIds);
+    for (const r of rows) {
+      if (!map.has(r.docId)) map.set(r.docId, []);
+      map.get(r.docId).push(r.target);
+    }
+    return map;
+  }
+
+  findBacklinks(docId, { limit = 20 } = {}) {
+    const id = Number(docId);
+    if (!Number.isInteger(id) || id <= 0) return null;
+
+    const doc = this.db
+      .prepare('SELECT id, path, title, ext FROM documents WHERE id = ?')
+      .get(id);
+    if (!doc) return null;
+
+    const keys = new Set();
+    const titleKey = String(doc.title || '').trim().toLowerCase();
+    if (titleKey) keys.add(titleKey);
+    const stemKey = path.basename(doc.path, path.extname(doc.path)).trim().toLowerCase();
+    if (stemKey) keys.add(stemKey);
+
+    if (keys.size === 0) {
+      return { docId: id, backlinks: [] };
+    }
+
+    const effLimit = Number.isInteger(Number(limit))
+      ? Math.max(1, Math.min(50, Number(limit)))
+      : 20;
+    const keyList = [...keys];
+    const placeholders = keyList.map(() => '?').join(',');
+    const rows = this.db.prepare(`
+      SELECT d.id AS docId, d.path, d.title, d.ext, d.mtime, d.pinned, COALESCE(c.text, '') AS text
+      FROM document_links dl
+      JOIN documents d ON d.id = dl.doc_id
+      LEFT JOIN chunks c ON c.doc_id = d.id AND c.ord = 0
+      WHERE dl.target IN (${placeholders}) AND dl.doc_id != ?
+      GROUP BY d.id
+      ORDER BY d.pinned DESC, d.mtime DESC
+      LIMIT ?
+    `).all(...keyList, id, effLimit);
+
+    return { docId: id, backlinks: rows };
+  }
+
+  resolveWikiTarget(rawTarget) {
+    const key = String(rawTarget || '').split('|')[0].split('#')[0].trim().toLowerCase();
+    if (!key) return null;
+
+    const byTitle = this.db
+      .prepare('SELECT id AS docId, path, title, ext FROM documents WHERE LOWER(TRIM(title)) = ? ORDER BY pinned DESC, mtime DESC LIMIT 1')
+      .get(key);
+    if (byTitle) return byTitle;
+
+    const allDocs = this.db
+      .prepare('SELECT id AS docId, path, title, ext FROM documents ORDER BY pinned DESC, mtime DESC')
+      .all();
+    for (const d of allDocs) {
+      const stem = path.basename(d.path, path.extname(d.path)).trim().toLowerCase();
+      if (stem === key) return d;
+    }
+    return null;
   }
 
   setPinned(docId, pinned) {

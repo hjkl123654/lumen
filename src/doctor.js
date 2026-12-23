@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createOcr } from './capture/ocr.js';
 import { ensureHome, loadConfig } from './config.js';
 import { createEmbedder } from './embedder.js';
-import { checkOllama } from './llm/ollama.js';
+import { checkLlm } from './llm/provider.js';
 import { loadPlugins } from './plugins.js';
 import { Store } from './store.js';
 
@@ -44,7 +44,7 @@ export async function runDoctor({ customHome, rootDir } = {}) {
     checks.push({
       name: 'sqlite',
       status: 'pass',
-      detail: `FTS5 trigram OK · ${stats.docs} docs, ${stats.chunks} chunks, ${stats.embedded} vectors, ${stats.tags} tags, ${stats.pinned} pinned`,
+      detail: `FTS5 trigram OK · ${stats.docs} docs, ${stats.chunks} chunks, ${stats.embedded} vectors, ${stats.tags} tags, ${stats.pinned} pinned, ${stats.links} links`,
     });
   } catch (err) {
     checks.push({ name: 'sqlite', status: 'fail', detail: err?.message || String(err) });
@@ -85,20 +85,25 @@ export async function runDoctor({ customHome, rootDir } = {}) {
     try { await ocr?.close(); } catch { /* ignore */ }
   }
 
-  // 6. Local Ollama LLM (optional)
+  // 6. Local AI LLM (Ollama or OpenAI-compatible, optional)
   try {
-    const llm = await checkOllama({ baseUrl: config.llm.baseUrl, timeoutMs: 2000 });
+    const llm = await checkLlm({
+      provider: config.llm.provider,
+      baseUrl: config.llm.baseUrl,
+      apiKey: process.env.LUMEN_LLM_API_KEY || null,
+      timeoutMs: 2000,
+    });
     if (llm.state === 'ready') {
       checks.push({
-        name: 'ollama',
+        name: 'llm',
         status: 'pass',
-        detail: `ready at ${llm.baseUrl} (${llm.models.length} models, default: ${llm.defaultModel})`,
+        detail: `${llm.provider} ready at ${llm.baseUrl} (${llm.models.length} models, default: ${llm.defaultModel})`,
       });
     } else {
-      checks.push({ name: 'ollama', status: 'warn', detail: `${llm.state} at ${llm.baseUrl}` });
+      checks.push({ name: 'llm', status: 'warn', detail: `${llm.provider} ${llm.state} at ${llm.baseUrl}` });
     }
   } catch (err) {
-    checks.push({ name: 'ollama', status: 'warn', detail: err?.message || String(err) });
+    checks.push({ name: 'llm', status: 'warn', detail: err?.message || String(err) });
   }
 
   // 7. Plugins

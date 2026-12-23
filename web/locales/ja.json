@@ -10,7 +10,10 @@
   "clipboardNotice": "パスワードや API キーは自動的に除外されます。データは端末外へ送信されません。",
   "ocrLangLabel": "OCR 言語",
   "ocrLangAuto": "自動検出",
-  "localAi": "ローカル AI (Ollama)",
+  "localAi": "ローカル AI",
+  "llmProviderOllama": "Ollama",
+  "llmProviderOpenAi": "OpenAI 互換（LM Studio / llama.cpp）",
+  "llmBaseUrlPlaceholder": "http://127.0.0.1:11434",
   "autoChatModel": "自動（最初のチャットモデル）",
   "autoChatModelNamed": "自動（{model}）",
   "configuredSuffix": "{model}（設定済み）",
@@ -108,5 +111,7 @@
   "droppedSaved": "{n} 件のファイルをインポート",
   "shortcutSearch": "検索にフォーカス",
   "shortcutGraph": "知識グラフを開く",
-  "shortcutDaily": "今日のノートを開く"
+  "shortcutDaily": "今日のノートを開く",
+  "backlinks": "バックリンク",
+  "livePreview": "ライブプレビュー"
 }

@@ -10,7 +10,10 @@
   "clipboardNotice": "Пароли и API-ключи фильтруются автоматически; данные не покидают устройство.",
   "ocrLangLabel": "Язык OCR",
   "ocrLangAuto": "Автоопределение",
-  "localAi": "Локальный ИИ (Ollama)",
+  "localAi": "Локальный ИИ",
+  "llmProviderOllama": "Ollama",
+  "llmProviderOpenAi": "OpenAI-совместимый (LM Studio / llama.cpp)",
+  "llmBaseUrlPlaceholder": "http://127.0.0.1:11434",
   "autoChatModel": "Авто (первая чат-модель)",
   "autoChatModelNamed": "Авто ({model})",
   "configuredSuffix": "{model} (задана)",
@@ -108,5 +111,7 @@
   "droppedSaved": "Импортировано файлов: {n}",
   "shortcutSearch": "Перейти к поиску",
   "shortcutGraph": "Открыть граф знаний",
-  "shortcutDaily": "Открыть заметку дня"
+  "shortcutDaily": "Открыть заметку дня",
+  "backlinks": "Обратные ссылки",
+  "livePreview": "Предпросмотр"
 }

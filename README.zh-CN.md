@@ -22,16 +22,17 @@
 ## ✨ 核心特性
 
 - **⚡ 关键词 + 语义混合检索**：内置 SQLite FTS5（`trigram` 分词支持中文子串匹配）与本地向量模型（`Xenova/multilingual-e5-small` q8），通过 RRF 算法稳定融合排序。
-- **🤖 Ollama 本地 AI 问答与总结**：基于混合搜索召回的片段流式生成回答或要点总结，自带可点击的 `[1]`、`[2]` 行内引用（默认仅允许本地 loopback 地址）。
+- **🤖 通用本地 AI 问答与总结（Ollama + OpenAI 兼容）**：支持 **Ollama**（`127.0.0.1:11434`）以及 **LM Studio / llama.cpp / vLLM / Jan**（`127.0.0.1:1234`），流式生成带 `[1]`、`[2]` 可点击引用与安全 `**加粗**` / `` `代码` `` 排版的回答或总结（默认仅允许本地回环地址）。
 - **📸 截图 OCR（可选，默认关闭）**：Windows 直接调用系统内置 `Windows.Media.Ocr`（自动清理中文多余字间空格），macOS / Linux 自动调用 `tesseract`，结果自带缩略图预览。
 - **📋 剪贴板记忆（可选，默认关闭）**：按天写入本地 Markdown 文件，尊重密码管理器排除标记，自动过滤私钥、JWT、API Token 与高复杂度密码。
 - **🔎 搜索语法、最近记忆与安全 Markdown 预览**：支持行内 `source:` / `ext:` / `since:`（`24h`/`7d`/`30d`）筛选、多词 `AND` 优先排序、文件名匹配、语义长尾降噪、首页最近记忆卡片流、纯 DOM 安全 Markdown 渲染预览（渲染/原文切换 + 复制）以及内置笔记/剪贴板二次确认删除。
 - **🌐 10 语种界面语言库（`web/locales/`，含 RTL）**：内置 `en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`fr`、`de`、`ru`、`ar`（阿拉伯语从右向左排版）独立 JSON 语种包，自动匹配浏览器语言并在 CI 中校验 100% 键完整度。
 - **📸 多语种 OCR 配置**：支持通过 Web UI 或 CLI `--lang` 参数指定截图识别语种（Windows WinRT OCR / Tesseract 自动映射，兼容日文假名字间空格清理）。
 - **🌐 浏览器网页剪藏扩展（`extension/`，Manifest V3）**：支持 Chrome / Edge / Brave / Arc，一键将网页正文（自动转纯净 Markdown）、划词选区或书签保存到本地 `~/.lumen/clips/`（支持 `Alt+Shift+L` 快捷键与右键菜单，严格仅限本机回环地址）。
-- **🔌 标准 stdio MCP Server（`lumen mcp`）**：零依赖 JSON-RPC 2.0 MCP 服务，可将 Claude Desktop、Cursor 或 Antigravity 直连你的本地第二大脑，提供 6 个工具（`search_memory`、`get_memory`、`related_memories`、`list_recent_memories`、`add_note`、`memory_status`）和 `lumen://doc/<id>` 资源。
-- **🕸️ 交互式知识图谱与相关记忆**：基于 HTML5 Canvas 的力导向图谱（聚合 `[[双链]]`、共享 `#标签` 与语义质心相似度），支持拖拽/缩放/悬停高亮/点击预览；同时保留 `GET /api/related` 与 `lumen related <docId>`。
-- **🏷️ 自动标签索引（`tag:`）与内置编辑器**：自动提取 YAML frontmatter 与行内 `#tag`（支持中文，自动过滤代码块/标题/色号/URL 片段），提供首页标签云、`GET /api/tags`、`lumen tags`、MCP 第 7 个工具 `list_tags` 以及内置笔记/剪藏的在线编辑（`PUT /api/doc` + `Ctrl/Cmd+S`）。
+- **🔌 标准 stdio MCP Server（`lumen mcp`）**：零依赖 JSON-RPC 2.0 MCP 服务，可将 Claude Desktop、Cursor 或 Antigravity 直连你的本地第二大脑，提供 10 个工具（`search_memory`、`get_memory`、`related_memories`、`get_backlinks`、`list_recent_memories`、`pin_memory`、`list_tags`、`get_or_create_daily_note`、`add_note`、`memory_status`）和 `lumen://doc/<id>` 资源。
+- **🔗 双向反链与 `[[双链]]` 直达导航**：基于 SQLite `document_links` 索引提供预览区反向链接面板、`[[wikilink]]` 点击直开目标笔记（`GET /api/resolve-link`）、`GET /api/backlinks`、`lumen backlinks <docId>`，并在长文档中完整捕获图谱连线。
+- **🕸️ 交互式知识图谱与相关记忆**：基于 HTML5 Canvas 的力导向图谱（聚合 `[[双链]]`、共享 `#标签` 与语义质心相似度，已适配明暗双主题），支持拖拽/缩放/悬停高亮/点击预览；同时保留 `GET /api/related` 与 `lumen related <docId>`。
+- **🏷️ 自动标签索引（`tag:`）与分屏实时编辑器**：自动提取 YAML frontmatter 与行内 `#tag`（支持中文，自动过滤代码块/标题/色号/URL 片段），提供首页标签云、`GET /api/tags`、`lumen tags`、MCP `list_tags` 以及内置笔记/剪藏的分屏实时预览编辑（`PUT /api/doc` + `Ctrl/Cmd+S`）。
 - **📦 便携备份与还原（`lumen export` / `lumen import`）**：支持导出为标准 `lumen-export-v1` JSON 备份，并通过 SHA-256 内容去重还原（支持 `--dry-run` 预览、`GET /api/export`、`POST /api/import` 及侧边栏一键导出/导入）。
 - **📸 原生多平台 OCR（可选）**：Windows WinRT (`Windows.Media.Ocr`)、macOS 原生 Vision (`scripts/ocr-worker.swift`) 与 `tesseract` 降级。
 - **📅 今日笔记、明暗双主题与拖拽导入**：一键打开/创建 `daily-YYYY-MM-DD.md`（`D` 快捷键、`lumen daily`、MCP `get_or_create_daily_note`），支持暗黑宇宙 / 明亮日间主题切换、拖放 `.md`/`.txt` 或 `.json` 备份导入、快捷键面板（`?`），以及增强版纯 DOM Markdown 渲染（可点击 `[[双链]]`、复选框、引用块、有序列表与分割线）。

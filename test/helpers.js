@@ -105,3 +105,67 @@ export async function startMockOllama({
     }),
   };
 }
+
+export async function startMockOpenAi({
+  models = [
+    { id: 'text-embedding-nomic-embed-text-v1.5', created: 1733011200 },
+    { id: 'qwen2.5-7b-instruct', created: 1733011200 },
+  ],
+  replyChunks = ['Based on ', 'your note: ', '92°C [1].'],
+} = {}) {
+  const requests = [];
+  const headersSeen = [];
+
+  const server = http.createServer(async (req, res) => {
+    headersSeen.push({ method: req.method, url: req.url, authorization: req.headers.authorization || null });
+
+    if (req.method === 'GET' && req.url === '/v1/models') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ object: 'list', data: models }));
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/v1/chat/completions') {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      requests.push(parsed);
+
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+      for (const delta of replyChunks) {
+        const frame = `data: ${JSON.stringify({
+          id: 'chatcmpl-test',
+          model: parsed.model,
+          choices: [{ index: 0, delta: { content: delta }, finish_reason: null }],
+        })}\n\n`;
+        const mid = Math.floor(frame.length / 2);
+        res.write(frame.slice(0, mid));
+        await new Promise((r) => setTimeout(r, 5));
+        res.write(frame.slice(mid));
+      }
+      res.write(`data: ${JSON.stringify({
+        id: 'chatcmpl-test',
+        model: parsed.model,
+        choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+      })}\n\n`);
+      res.write('data: [DONE]\n\n');
+      res.end();
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const port = server.address().port;
+  return {
+    baseUrl: `http://127.0.0.1:${port}`,
+    requests,
+    headersSeen,
+    close: () => new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(resolve);
+    }),
+  };
+}

@@ -10,7 +10,10 @@
   "clipboardNotice": "تتم تصفية كلمات المرور ومفاتيح API تلقائياً؛ لا تغادر بياناتك هذا الجهاز أبداً.",
   "ocrLangLabel": "لغة OCR",
   "ocrLangAuto": "كشف تلقائي",
-  "localAi": "ذكاء محلي (Ollama)",
+  "localAi": "ذكاء محلي",
+  "llmProviderOllama": "Ollama",
+  "llmProviderOpenAi": "متوافق مع OpenAI (LM Studio / llama.cpp)",
+  "llmBaseUrlPlaceholder": "http://127.0.0.1:11434",
   "autoChatModel": "تلقائي (أول نموذج محادثة)",
   "autoChatModelNamed": "تلقائي ({model})",
   "configuredSuffix": "{model} (مُعدّ)",
@@ -108,5 +111,7 @@
   "droppedSaved": "تم استيراد {n} ملف(ات)",
   "shortcutSearch": "التركيز على البحث",
   "shortcutGraph": "فتح خريطة المعرفة",
-  "shortcutDaily": "فتح ملاحظة اليوم"
+  "shortcutDaily": "فتح ملاحظة اليوم",
+  "backlinks": "روابط خلفية",
+  "livePreview": "معاينة مباشرة"
 }

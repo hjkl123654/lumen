@@ -10,7 +10,10 @@
   "clipboardNotice": "비밀번호와 API 키는 자동으로 필터링되며 데이터는 기기 밖으로 나가지 않습니다.",
   "ocrLangLabel": "OCR 언어",
   "ocrLangAuto": "자동 감지",
-  "localAi": "로컬 AI (Ollama)",
+  "localAi": "로컬 AI",
+  "llmProviderOllama": "Ollama",
+  "llmProviderOpenAi": "OpenAI 호환 (LM Studio / llama.cpp)",
+  "llmBaseUrlPlaceholder": "http://127.0.0.1:11434",
   "autoChatModel": "자동 (첫 번째 채팅 모델)",
   "autoChatModelNamed": "자동 ({model})",
   "configuredSuffix": "{model} (설정됨)",
@@ -108,5 +111,7 @@
   "droppedSaved": "{n}개 파일 가져옴",
   "shortcutSearch": "검색 포커스",
   "shortcutGraph": "지식 그래프 열기",
-  "shortcutDaily": "오늘의 노트 열기"
+  "shortcutDaily": "오늘의 노트 열기",
+  "backlinks": "역링크",
+  "livePreview": "실시간 미리보기"
 }

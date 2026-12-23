@@ -90,6 +90,19 @@ const TOOL_DEFINITIONS = [
     },
   },
   {
+    name: 'get_backlinks',
+    description: 'List indexed documents that link to a given memory via [[wikilinks]].',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        docId: { type: 'integer', minimum: 1, description: 'Target document ID.' },
+        limit: { type: 'integer', minimum: 1, maximum: 50, description: 'Maximum number of backlinks (default 20).' },
+      },
+      required: ['docId'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'list_recent_memories',
     description: 'List the most recently modified memories with optional source, extension, and time filters.',
     inputSchema: {
@@ -197,7 +210,7 @@ export function createMcpHandler({
   pluginsDataDir = null,
   config = {},
   pluginState = null,
-  version = '0.9.0',
+  version = '1.0.0',
 }) {
   const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
 
@@ -247,6 +260,31 @@ export function createMcpHandler({
       const res = findRelatedDocuments({ store, docId, limit, resolveSource });
       if (!res) throw new Error(`Document not found: ${docId}`);
       return res;
+    }
+
+    if (name === 'get_backlinks') {
+      const docId = Number(args.docId);
+      if (!Number.isInteger(docId) || docId <= 0) {
+        throw new Error('docId must be a positive integer');
+      }
+      const limitRaw = args.limit === undefined ? 20 : Number(args.limit);
+      const limit = Number.isInteger(limitRaw) ? Math.max(1, Math.min(50, limitRaw)) : 20;
+      const found = store.findBacklinks(docId, { limit });
+      if (!found) throw new Error(`Document not found: ${docId}`);
+      const backlinks = found.backlinks.map((row) => {
+        const clean = String(row.text || '').replace(/\s+/g, ' ').trim();
+        return {
+          docId: row.docId,
+          path: row.path,
+          title: row.title,
+          ext: row.ext,
+          mtime: row.mtime,
+          pinned: Boolean(row.pinned),
+          source: resolveSource(row.path, row.ext),
+          snippet: clean.length > 220 ? `${clean.slice(0, 220)}…` : clean,
+        };
+      });
+      return { docId: found.docId, backlinks };
     }
 
     if (name === 'list_recent_memories') {

@@ -76,26 +76,38 @@ export function buildMemoryGraph({
     if (stem && !targetLookup.has(stem)) targetLookup.set(stem, node.id);
   }
 
-  const placeholders = docIds.map(() => '?').join(',');
-  const chunkRows = store.db.prepare(`
-    SELECT doc_id AS docId, text
-    FROM chunks
-    WHERE doc_id IN (${placeholders}) AND ord < 4
-    ORDER BY doc_id ASC, ord ASC
-  `).all(...docIds);
+  if (typeof store.getLinksByDocIds === 'function') {
+    const linksMap = store.getLinksByDocIds(docIds);
+    for (const [docId, targets] of linksMap.entries()) {
+      for (const targetName of targets) {
+        const targetId = targetLookup.get(String(targetName || '').trim().toLowerCase());
+        if (targetId && targetId !== docId) {
+          addEdge(docId, targetId, 'wikilink', 1, targetName);
+        }
+      }
+    }
+  } else {
+    const placeholders = docIds.map(() => '?').join(',');
+    const chunkRows = store.db.prepare(`
+      SELECT doc_id AS docId, text
+      FROM chunks
+      WHERE doc_id IN (${placeholders}) AND ord < 4
+      ORDER BY doc_id ASC, ord ASC
+    `).all(...docIds);
 
-  const textByDoc = new Map();
-  for (const row of chunkRows) {
-    if (!textByDoc.has(row.docId)) textByDoc.set(row.docId, []);
-    textByDoc.get(row.docId).push(row.text);
-  }
+    const textByDoc = new Map();
+    for (const row of chunkRows) {
+      if (!textByDoc.has(row.docId)) textByDoc.set(row.docId, []);
+      textByDoc.get(row.docId).push(row.text);
+    }
 
-  for (const [docId, parts] of textByDoc.entries()) {
-    const links = extractWikiLinks(parts.join('\n\n'));
-    for (const targetName of links) {
-      const targetId = targetLookup.get(targetName.toLowerCase());
-      if (targetId && targetId !== docId) {
-        addEdge(docId, targetId, 'wikilink', 1, targetName);
+    for (const [docId, parts] of textByDoc.entries()) {
+      const links = extractWikiLinks(parts.join('\n\n'));
+      for (const targetName of links) {
+        const targetId = targetLookup.get(targetName.toLowerCase());
+        if (targetId && targetId !== docId) {
+          addEdge(docId, targetId, 'wikilink', 1, targetName);
+        }
       }
     }
   }

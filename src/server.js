@@ -8,6 +8,7 @@ import { getOrCreateDailyNote } from './daily.js';
 import {
   DEFAULT_LLM_MAX_SOURCES,
   DEFAULT_OLLAMA_URL,
+  DEFAULT_OPENAI_URL,
   defaultConfig,
   isLoopbackUrl,
   normalizePath,
@@ -18,7 +19,7 @@ import { readIndexedDocument } from './doc-reader.js';
 import { exportMemories } from './export.js';
 import { buildMemoryGraph } from './graph.js';
 import { importMemories } from './import.js';
-import { checkOllama } from './llm/ollama.js';
+import { checkLlm, normalizeLlmProvider } from './llm/provider.js';
 import { askMemory, askMemoryStream } from './llm/qa.js';
 import { findRelatedDocuments } from './related.js';
 import { hybridSearch, parseSince } from './search.js';
@@ -217,15 +218,17 @@ export function createServer({
   function getLlmConfig() {
     const fallback = defaultConfig().llm;
     const raw = config.llm && typeof config.llm === 'object' ? config.llm : {};
+    const provider = normalizeLlmProvider(raw.provider);
+    const defaultUrl = provider === 'openai' ? DEFAULT_OPENAI_URL : fallback.baseUrl;
     const baseUrl = typeof raw.baseUrl === 'string' && raw.baseUrl.trim()
       ? raw.baseUrl.trim().replace(/\/+$/, '')
-      : fallback.baseUrl;
+      : defaultUrl;
     const model = typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : null;
     const maxRaw = Number(raw.maxSources);
     const maxSources = Number.isInteger(maxRaw) && maxRaw >= 1 && maxRaw <= 10
       ? maxRaw
       : DEFAULT_LLM_MAX_SOURCES;
-    return { baseUrl, model, maxSources };
+    return { provider, baseUrl, model, maxSources };
   }
 
   function getCaptureStatus() {
@@ -350,9 +353,14 @@ export function createServer({
 
       if (req.method === 'GET' && pathname === '/api/llm/status') {
         const llmCfg = getLlmConfig();
-        const status = await checkOllama({ baseUrl: llmCfg.baseUrl });
+        const status = await checkLlm({
+          provider: llmCfg.provider,
+          baseUrl: llmCfg.baseUrl,
+          apiKey: process.env.LUMEN_LLM_API_KEY || null,
+        });
         sendJson(res, 200, {
           ...status,
+          provider: llmCfg.provider,
           configuredModel: llmCfg.model,
           activeModel: llmCfg.model || status.defaultModel,
           maxSources: llmCfg.maxSources,
@@ -363,28 +371,45 @@ export function createServer({
       if (req.method === 'POST' && pathname === '/api/llm/config') {
         const body = await readJsonBody(req);
         const current = getLlmConfig();
+        const prevProvider = current.provider;
+
+        if (body.provider !== undefined) {
+          const rawProvider = String(body.provider || '').trim().toLowerCase();
+          if (rawProvider !== 'ollama' && rawProvider !== 'openai') {
+            sendError(res, 400, 'provider must be "ollama" or "openai"');
+            return;
+          }
+          current.provider = rawProvider;
+          if (body.baseUrl === undefined && current.provider !== prevProvider) {
+            const oldDefault = prevProvider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
+            const newDefault = current.provider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
+            if (current.baseUrl === oldDefault) {
+              current.baseUrl = newDefault;
+            }
+          }
+        }
 
         if (body.baseUrl !== undefined) {
           const rawUrl = String(body.baseUrl || '').trim().replace(/\/+$/, '');
           if (!rawUrl) {
-            current.baseUrl = DEFAULT_OLLAMA_URL;
+            current.baseUrl = current.provider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
           } else {
             let parsed;
             try {
               parsed = new URL(rawUrl);
             } catch {
-              sendError(res, 400, 'Invalid Ollama baseUrl');
+              sendError(res, 400, 'Invalid LLM baseUrl');
               return;
             }
             if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-              sendError(res, 400, 'Ollama baseUrl must use http:// or https://');
+              sendError(res, 400, 'LLM baseUrl must use http:// or https://');
               return;
             }
             if (process.env.LUMEN_ALLOW_REMOTE_LLM !== '1' && !isLoopbackUrl(rawUrl)) {
               sendError(
                 res,
                 400,
-                'Only loopback Ollama URLs (127.0.0.1 / localhost / ::1) are allowed. Set LUMEN_ALLOW_REMOTE_LLM=1 to override.'
+                'Only loopback local AI URLs (127.0.0.1 / localhost / ::1) are allowed. Set LUMEN_ALLOW_REMOTE_LLM=1 to override.'
               );
               return;
             }
@@ -409,9 +434,14 @@ export function createServer({
         config.llm = current;
         saveConfig(config);
 
-        const status = await checkOllama({ baseUrl: current.baseUrl });
+        const status = await checkLlm({
+          provider: current.provider,
+          baseUrl: current.baseUrl,
+          apiKey: process.env.LUMEN_LLM_API_KEY || null,
+        });
         sendJson(res, 200, {
           ...status,
+          provider: current.provider,
           configuredModel: current.model,
           activeModel: current.model || status.defaultModel,
           maxSources: current.maxSources,
@@ -464,8 +494,10 @@ export function createServer({
           embedder: embedderRef.current,
           query,
           mode,
+          provider: llmCfg.provider,
           model,
           baseUrl: llmCfg.baseUrl,
+          apiKey: process.env.LUMEN_LLM_API_KEY || null,
           maxSources,
           source: filterSource,
           ext: filterExt,
@@ -822,6 +854,46 @@ export function createServer({
           return;
         }
         sendJson(res, 200, related);
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/backlinks') {
+        const docId = Number(url.searchParams.get('docId'));
+        if (!Number.isInteger(docId) || docId <= 0) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const limitRaw = Number(url.searchParams.get('limit') || 20);
+        const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 50) : 20;
+        const found = store.findBacklinks(docId, { limit });
+        if (!found) {
+          sendError(res, 404, 'Document not found');
+          return;
+        }
+        const backlinks = found.backlinks.map((r) => {
+          const clean = String(r.text || '').replace(/\s+/g, ' ').trim();
+          return {
+            docId: r.docId,
+            path: r.path,
+            title: r.title,
+            ext: r.ext,
+            mtime: r.mtime,
+            pinned: Boolean(r.pinned),
+            source: resolveSource(r.path, r.ext),
+            snippet: clean.length > 220 ? `${clean.slice(0, 220)}…` : clean,
+          };
+        });
+        sendJson(res, 200, { docId: found.docId, backlinks });
+        return;
+      }
+
+      if (req.method === 'GET' && pathname === '/api/resolve-link') {
+        const target = url.searchParams.get('target') || '';
+        const hit = store.resolveWikiTarget(target);
+        sendJson(res, 200, {
+          target,
+          match: hit ? { ...hit, source: resolveSource(hit.path, hit.ext) } : null,
+        });
         return;
       }
 

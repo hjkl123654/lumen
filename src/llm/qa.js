@@ -1,6 +1,6 @@
-import { DEFAULT_LLM_MAX_SOURCES, DEFAULT_OLLAMA_URL } from '../config.js';
+import { DEFAULT_LLM_MAX_SOURCES, DEFAULT_OLLAMA_URL, DEFAULT_OPENAI_URL } from '../config.js';
 import { hybridSearch } from '../search.js';
-import { checkOllama, streamOllamaChat } from './ollama.js';
+import { checkLlm, normalizeLlmProvider, streamLlmChat } from './provider.js';
 
 const MAX_SOURCE_CHARS = 1400;
 const MAX_TOTAL_CONTEXT_CHARS = 6000;
@@ -69,8 +69,10 @@ export async function* askMemoryStream({
   embedder,
   query,
   mode = 'ask',
+  provider = 'ollama',
   model = null,
-  baseUrl = DEFAULT_OLLAMA_URL,
+  baseUrl = null,
+  apiKey = null,
   maxSources = DEFAULT_LLM_MAX_SOURCES,
   resolveSource = null,
   source = null,
@@ -80,6 +82,9 @@ export async function* askMemoryStream({
   pinned = false,
   signal = null,
 }) {
+  const effProvider = normalizeLlmProvider(provider);
+  const effBaseUrl = baseUrl || (effProvider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL);
+  const effApiKey = apiKey !== null && apiKey !== undefined ? apiKey : (process.env.LUMEN_LLM_API_KEY || null);
   const t0 = performance.now();
   const limit = Number.isInteger(maxSources) && maxSources >= 1 && maxSources <= 10
     ? maxSources
@@ -127,9 +132,9 @@ export async function* askMemoryStream({
 
   let chosenModel = typeof model === 'string' && model.trim() ? model.trim() : null;
   if (!chosenModel) {
-    const status = await checkOllama({ baseUrl });
+    const status = await checkLlm({ provider: effProvider, baseUrl: effBaseUrl, apiKey: effApiKey });
     if (!status.ok || !status.defaultModel) {
-      const err = new Error(status.message || 'Ollama is unavailable.');
+      const err = new Error(status.message || 'Local AI server is unavailable.');
       err.state = status.state || 'offline';
       throw err;
     }
@@ -139,8 +144,10 @@ export async function* askMemoryStream({
   const messages = buildRagMessages({ query, sources: fullSources, mode });
   let fullAnswer = '';
 
-  for await (const chunk of streamOllamaChat({
-    baseUrl,
+  for await (const chunk of streamLlmChat({
+    provider: effProvider,
+    baseUrl: effBaseUrl,
+    apiKey: effApiKey,
     model: chosenModel,
     messages,
     signal,

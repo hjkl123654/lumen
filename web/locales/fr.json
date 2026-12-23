@@ -10,7 +10,10 @@
   "clipboardNotice": "Mots de passe et clés API sont filtrés automatiquement ; aucune donnée ne quitte cet appareil.",
   "ocrLangLabel": "Langue OCR",
   "ocrLangAuto": "Détection auto",
-  "localAi": "IA locale (Ollama)",
+  "localAi": "IA locale",
+  "llmProviderOllama": "Ollama",
+  "llmProviderOpenAi": "Compatible OpenAI (LM Studio / llama.cpp)",
+  "llmBaseUrlPlaceholder": "http://127.0.0.1:11434",
   "autoChatModel": "Auto (premier modèle chat)",
   "autoChatModelNamed": "Auto ({model})",
   "configuredSuffix": "{model} (configuré)",
@@ -108,5 +111,7 @@
   "droppedSaved": "{n} fichier(s) importé(s)",
   "shortcutSearch": "Focus recherche",
   "shortcutGraph": "Ouvrir le graphe",
-  "shortcutDaily": "Ouvrir la note du jour"
+  "shortcutDaily": "Ouvrir la note du jour",
+  "backlinks": "Liens entrants",
+  "livePreview": "Aperçu en direct"
 }

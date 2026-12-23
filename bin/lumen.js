@@ -8,6 +8,7 @@ import { saveWebClip } from '../src/clip.js';
 import { getOrCreateDailyNote } from '../src/daily.js';
 import {
   DEFAULT_OLLAMA_URL,
+  DEFAULT_OPENAI_URL,
   detectScreenshotFolders,
   ensureHome,
   isLoopbackUrl,
@@ -22,7 +23,7 @@ import { createEmbedder } from '../src/embedder.js';
 import { exportMemories, writeExportFile } from '../src/export.js';
 import { importMemories, readImportFile } from '../src/import.js';
 import { Indexer } from '../src/indexer.js';
-import { checkOllama } from '../src/llm/ollama.js';
+import { checkLlm, normalizeLlmProvider } from '../src/llm/provider.js';
 import { askMemory, askMemoryStream } from '../src/llm/qa.js';
 import { loadPlugins } from '../src/plugins.js';
 import { findRelatedDocuments } from '../src/related.js';
@@ -61,12 +62,14 @@ Usage:
                                          Save a web clip or bookmark locally and index it
   lumen related <docId> [--limit N] [--json]
                                          Find memories related to a document
+  lumen backlinks <docId> [--limit N] [--json]
+                                         List documents linking to a memory via [[wikilinks]]
   lumen mcp [config]                     Run stdio MCP server (or print client config snippet)
   lumen ask <question...> [--model NAME] [--max-sources N] [--summarize] [--json]
-                                         Ask local Ollama with citations from your memory
-  lumen llm [status]                     Check local Ollama connection & installed models
-  lumen llm config [--model NAME|auto] [--ollama-url URL] [--max-sources N] [--allow-remote]
-                                         Configure local Ollama endpoint and defaults
+                                         Ask local AI (Ollama / OpenAI-compatible) with citations
+  lumen llm [status]                     Check local AI connection & installed models
+  lumen llm config [--provider ollama|openai] [--url URL] [--model NAME|auto] [--max-sources N] [--allow-remote]
+                                         Configure local AI provider, endpoint, and defaults
   lumen plugins [sync]                   List loaded plugins or run sync plugins
   lumen status                           Show index, semantic model, and capture status
   lumen capture                          Show screenshot OCR & clipboard capture status
@@ -104,6 +107,8 @@ function parseFlags(args) {
       a === '--hf-endpoint' ||
       a === '--folder' ||
       a === '--model' ||
+      a === '--provider' ||
+      a === '--url' ||
       a === '--ollama-url' ||
       a === '--max-sources' ||
       a === '--source' ||
@@ -128,6 +133,8 @@ function parseFlags(args) {
       a.startsWith('--hf-endpoint=') ||
       a.startsWith('--folder=') ||
       a.startsWith('--model=') ||
+      a.startsWith('--provider=') ||
+      a.startsWith('--url=') ||
       a.startsWith('--ollama-url=') ||
       a.startsWith('--max-sources=') ||
       a.startsWith('--source=') ||
@@ -668,6 +675,57 @@ async function cmdRelated(docIdArg, flags) {
   }
 }
 
+async function cmdBacklinks(docIdArg, flags) {
+  const docId = Number(docIdArg);
+  if (!Number.isInteger(docId) || docId <= 0) {
+    throw new Error('Usage: lumen backlinks <docId> [--limit N] [--json]');
+  }
+  const limit = flags.limit !== undefined ? Number(flags.limit) : 20;
+  if (!Number.isInteger(limit) || limit <= 0) throw new Error(`Invalid limit: ${flags.limit}`);
+
+  const { notesDir, clipsDir, clipboardDir, pluginsDataDir, dbPath } = ensureHome();
+  const store = new Store(dbPath);
+  const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
+  const found = store.findBacklinks(docId, { limit });
+  store.close();
+
+  if (!found) {
+    throw new Error(`Document not found: ${docId}`);
+  }
+
+  const backlinks = found.backlinks.map((r) => {
+    const clean = String(r.text || '').replace(/\s+/g, ' ').trim();
+    return {
+      docId: r.docId,
+      title: r.title,
+      path: r.path,
+      ext: r.ext,
+      mtime: r.mtime,
+      pinned: Boolean(r.pinned),
+      source: resolveSource(r.path, r.ext),
+      snippet: clean.length > 180 ? `${clean.slice(0, 180)}…` : clean,
+    };
+  });
+
+  if (flags.json) {
+    console.log(JSON.stringify({ docId: found.docId, backlinks }, null, 2));
+    return;
+  }
+
+  console.log(`Backlinks to doc #${found.docId}: ${backlinks.length}\n`);
+  if (backlinks.length === 0) {
+    console.log('No backlinks found.');
+    return;
+  }
+  for (let i = 0; i < backlinks.length; i++) {
+    const r = backlinks[i];
+    console.log(`${i + 1}. #${r.docId} ${r.title} [${r.source}]`);
+    console.log(`   ${r.path}`);
+    if (r.snippet) console.log(`   ${r.snippet}`);
+    console.log('');
+  }
+}
+
 async function cmdMcp(rest) {
   const sub = rest[0];
   if (sub === 'config') {
@@ -765,7 +823,7 @@ async function cmdStatus() {
   console.log(`Semantic:      ${embedder.state}${embedder.message ? ` — ${embedder.message}` : ''}`);
   console.log(`Screenshots:   ${config.capture.screenshots.enabled ? 'on' : 'off'} (OCR: ${ocr.engine}, folders: ${config.capture.screenshots.folders.length})`);
   console.log(`Clipboard:     ${config.capture.clipboard.enabled ? 'on' : 'off'}`);
-  console.log(`Ollama LLM:    ${config.llm.baseUrl} (model: ${config.llm.model || 'auto'}, maxSources: ${config.llm.maxSources})`);
+  console.log(`Local AI:      ${config.llm.provider} @ ${config.llm.baseUrl} (model: ${config.llm.model || 'auto'}, maxSources: ${config.llm.maxSources})`);
   if (config.hfEndpoint) {
     console.log(`HF Endpoint:   ${config.hfEndpoint}`);
   }
@@ -799,8 +857,10 @@ async function cmdAsk(queryParts, flags) {
     embedder,
     query,
     mode,
+    provider: config.llm.provider,
     model,
     baseUrl: config.llm.baseUrl,
+    apiKey: process.env.LUMEN_LLM_API_KEY || null,
     maxSources,
   };
 
@@ -850,8 +910,13 @@ async function cmdLlm(rest, flags) {
   const sub = rest[0] || 'status';
 
   if (sub === 'status') {
-    const status = await checkOllama({ baseUrl: config.llm.baseUrl });
-    console.log(`Ollama URL:   ${status.baseUrl}`);
+    const status = await checkLlm({
+      provider: config.llm.provider,
+      baseUrl: config.llm.baseUrl,
+      apiKey: process.env.LUMEN_LLM_API_KEY || null,
+    });
+    console.log(`Provider:     ${status.provider}`);
+    console.log(`Endpoint URL: ${status.baseUrl}`);
     console.log(`State:        ${status.state}${status.message ? ` — ${status.message}` : ''}`);
     console.log(`Model config: ${config.llm.model || 'auto'} (active: ${config.llm.model || status.defaultModel || 'none'})`);
     console.log(`Max sources:  ${config.llm.maxSources}`);
@@ -865,11 +930,28 @@ async function cmdLlm(rest, flags) {
   }
 
   if (sub === 'config') {
-    if (flags['ollama-url'] !== undefined) {
-      const rawUrl = String(flags['ollama-url']).trim().replace(/\/+$/, '');
-      const targetUrl = rawUrl || DEFAULT_OLLAMA_URL;
+    const prevProvider = normalizeLlmProvider(config.llm.provider);
+    if (flags.provider !== undefined) {
+      const rawProv = String(flags.provider).trim().toLowerCase();
+      if (rawProv !== 'ollama' && rawProv !== 'openai') {
+        throw new Error('Invalid --provider value (must be "ollama" or "openai")');
+      }
+      config.llm.provider = rawProv;
+      if (flags.url === undefined && flags['ollama-url'] === undefined && rawProv !== prevProvider) {
+        const oldDefault = prevProvider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
+        const newDefault = rawProv === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
+        if (config.llm.baseUrl === oldDefault) {
+          config.llm.baseUrl = newDefault;
+        }
+      }
+    }
+    const urlFlag = flags.url !== undefined ? flags.url : flags['ollama-url'];
+    if (urlFlag !== undefined) {
+      const rawUrl = String(urlFlag).trim().replace(/\/+$/, '');
+      const fallbackUrl = config.llm.provider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL;
+      const targetUrl = rawUrl || fallbackUrl;
       if (!flags['allow-remote'] && !isLoopbackUrl(targetUrl)) {
-        throw new Error('Only loopback Ollama URLs (127.0.0.1 / localhost / ::1) are allowed. Pass --allow-remote to override.');
+        throw new Error('Only loopback local AI URLs (127.0.0.1 / localhost / ::1) are allowed. Pass --allow-remote to override.');
       }
       config.llm.baseUrl = targetUrl;
     }
@@ -885,11 +967,11 @@ async function cmdLlm(rest, flags) {
       config.llm.maxSources = n;
     }
     saveConfig(config);
-    console.log(`Saved Ollama config: url=${config.llm.baseUrl}, model=${config.llm.model || 'auto'}, maxSources=${config.llm.maxSources}`);
+    console.log(`Saved LLM config: provider=${config.llm.provider}, url=${config.llm.baseUrl}, model=${config.llm.model || 'auto'}, maxSources=${config.llm.maxSources}`);
     return;
   }
 
-  throw new Error('Usage: lumen llm [status | config [--model NAME|auto] [--ollama-url URL] [--max-sources N] [--allow-remote]]');
+  throw new Error('Usage: lumen llm [status | config [--provider ollama|openai] [--url URL] [--model NAME|auto] [--max-sources N] [--allow-remote]]');
 }
 
 async function cmdCapture(rest, flags) {
@@ -1111,6 +1193,8 @@ async function main() {
     await cmdClip(rest[0], flags);
   } else if (cmd === 'related') {
     await cmdRelated(rest[0], flags);
+  } else if (cmd === 'backlinks') {
+    await cmdBacklinks(rest[0], flags);
   } else if (cmd === 'mcp') {
     await cmdMcp(rest);
   } else if (cmd === 'ask') {
