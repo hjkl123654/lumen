@@ -113,5 +113,9 @@
   "shortcutGraph": "Open Knowledge Graph",
   "shortcutDaily": "Open Today's Daily Note",
   "backlinks": "Backlinks",
-  "livePreview": "Live Preview"
+  "livePreview": "Live Preview",
+  "aiFollowupPlaceholder": "Ask a follow-up question…",
+  "send": "Send",
+  "recentSearches": "Recent Searches",
+  "clear": "Clear"
 }

@@ -62,8 +62,27 @@ test('HTTP server security, status, search, and quick note creation', async () =
   try {
     const statusRes = await fetch(`${baseUrl}/api/status`);
     assert.equal(statusRes.status, 200);
+    assert.equal(statusRes.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(statusRes.headers.get('x-frame-options'), 'SAMEORIGIN');
+    assert.equal(statusRes.headers.get('referrer-policy'), 'no-referrer');
     const statusJson = await statusRes.json();
     assert.equal(statusJson.stats.docs, 1);
+
+    // HTML CSP + ETag 304 + gzip compression on static assets
+    const htmlRes = await fetch(`${baseUrl}/`);
+    assert.equal(htmlRes.status, 200);
+    assert.ok(String(htmlRes.headers.get('content-security-policy') || '').includes("script-src 'self'"));
+    const etag = htmlRes.headers.get('etag');
+    assert.ok(etag);
+    const notModRes = await fetch(`${baseUrl}/`, { headers: { 'If-None-Match': etag } });
+    assert.equal(notModRes.status, 304);
+
+    const jsGzip = await rawHttpRequest({
+      port,
+      reqPath: '/app.js',
+      headers: { Host: `127.0.0.1:${port}`, 'Accept-Encoding': 'gzip' },
+    });
+    assert.equal(jsGzip.status, 200);
 
     const searchRes = await fetch(`${baseUrl}/api/search?q=coffee`);
     assert.equal(searchRes.status, 200);
@@ -219,7 +238,7 @@ test('HTTP server security, status, search, and quick note creation', async () =
       headers: {
         'Content-Type': 'application/json',
         Origin: extOrigin,
-        'X-Lumen-Clipper': '1.0.0',
+        'X-Lumen-Clipper': '1.1.0',
       },
       body: JSON.stringify({
         title: 'Clipped Article',
@@ -525,11 +544,15 @@ test('HTTP server LLM status, SSRF guard, JSON ask, and SSE streaming ask', asyn
     });
     assert.equal(badUrlRes.status, 400);
 
-    // Non-streaming JSON ask
+    // Non-streaming JSON ask with multi-turn history forwarding
     const jsonAskRes = await fetch(`${baseUrl}/api/ask`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: 'coffee temperature', stream: false }),
+      body: JSON.stringify({
+        query: 'coffee temperature',
+        history: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }],
+        stream: false,
+      }),
     });
     assert.equal(jsonAskRes.status, 200);
     const jsonAsk = await jsonAskRes.json();
@@ -537,6 +560,7 @@ test('HTTP server LLM status, SSRF guard, JSON ask, and SSE streaming ask', asyn
     assert.ok(jsonAsk.answer.includes('92°C'));
     assert.ok(jsonAsk.sources.length >= 1);
     assert.deepEqual(jsonAsk.cited, [1]);
+    assert.ok(mock.requests[0].messages.some((m) => m.role === 'assistant' && m.content === 'hello'));
 
     // Streaming SSE ask
     const sseRes = await fetch(`${baseUrl}/api/ask`, {

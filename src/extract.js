@@ -2,11 +2,11 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 
 export const TEXT_EXTS = new Set([
-  '.md', '.markdown', '.txt', '.rst', '.org', '.log', '.csv', '.json',
-  '.yaml', '.yml', '.toml', '.ini', '.js', '.mjs', '.cjs', '.ts', '.tsx',
+  '.md', '.markdown', '.mdx', '.txt', '.rst', '.org', '.log', '.csv', '.json',
+  '.xml', '.yaml', '.yml', '.toml', '.ini', '.js', '.mjs', '.cjs', '.ts', '.tsx',
   '.jsx', '.py', '.go', '.rs', '.java', '.kt', '.c', '.h', '.cpp', '.hpp',
-  '.cs', '.rb', '.php', '.swift', '.sh', '.ps1', '.sql', '.css', '.scss',
-  '.vue', '.svelte',
+  '.cs', '.rb', '.php', '.swift', '.sh', '.ps1', '.sql', '.graphql', '.prisma',
+  '.css', '.scss', '.vue', '.svelte', '.astro',
 ]);
 
 export const HTML_EXTS = new Set(['.html', '.htm']);
@@ -67,7 +67,17 @@ function extractHtml(raw, fallbackTitle) {
 }
 
 function extractMarkdownTitle(text, fallbackTitle) {
-  const lines = text.split(/\r?\n/, 30);
+  let body = String(text || '');
+  const fmMatch = body.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (fmMatch) {
+    const titleMatch = fmMatch[1].match(/^\s*title\s*:\s*(.+)$/im);
+    if (titleMatch && titleMatch[1]) {
+      const cleaned = titleMatch[1].trim().replace(/^(["'])(.*)\1$/, '$2').trim();
+      if (cleaned) return cleaned;
+    }
+    body = body.slice(fmMatch[0].length);
+  }
+  const lines = body.split(/\r?\n/, 30);
   for (const line of lines) {
     const m = line.match(/^\s*#\s+(.+?)\s*#*$/);
     if (m && m[1]) return m[1].trim();

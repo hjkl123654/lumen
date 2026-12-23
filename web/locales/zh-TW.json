@@ -113,5 +113,9 @@
   "shortcutGraph": "開啟知識圖譜",
   "shortcutDaily": "開啟今日筆記",
   "backlinks": "反向連結",
-  "livePreview": "即時預覽"
+  "livePreview": "即時預覽",
+  "aiFollowupPlaceholder": "繼續追問…",
+  "send": "傳送",
+  "recentSearches": "最近搜尋",
+  "clear": "清除"
 }

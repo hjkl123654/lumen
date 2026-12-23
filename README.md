@@ -25,7 +25,7 @@
 - **🤖 Universal Local AI Q&A & Summarization (Ollama + OpenAI-compatible)** — Streaming answers and summaries grounded in your top search chunks with clickable inline `[1]`/`[2]` citations and safe `**bold**`/`code` formatting. Supports **Ollama** (`127.0.0.1:11434`) as well as **LM Studio / llama.cpp / vLLM / Jan** (`127.0.0.1:1234`, loopback-guarded by default).
 - **📸 Screenshot OCR** *(opt-in, off by default)* — Built-in Windows WinRT OCR (`Windows.Media.Ocr`, with CJK spacing cleanup) or `tesseract` on macOS/Linux, with live thumbnail previews.
 - **📋 Clipboard Memory** *(opt-in, off by default)* — Logs copied text into daily Markdown files while filtering passwords, private keys, JWTs, and API tokens.
-- **🔎 Search Filters, Timeline & Safe Markdown Preview** — Supports inline `source:`, `ext:`, and `since:` (`24h`/`7d`/`30d`) filters, `AND`-first ranking, filename matching, adaptive semantic noise suppression, homepage Recent Memories timeline, rendered/raw Markdown preview (pure DOM, zero `innerHTML`), and safe deletion for built-in notes/clipboard logs.
+- **🔎 Search Filters, Phrases, Exclusions & Safe Preview** — Supports `"exact phrase"`, `-exclude`, and inline `source:`, `ext:`, `tag:`, `since:`, `is:pinned` filters, bounded top-K semantic scan + LRU query cache, homepage Recent Searches & Recent Memories, rendered/raw Markdown preview (pure DOM, zero `innerHTML`), and safe deletion for built-in notes/clipboard logs.
 - **🌐 10-Language UI Library (`web/locales/`) & RTL Support** — Ships with standalone JSON packs for English, Simplified/Traditional Chinese, Japanese, Korean, Spanish, French, German, Russian, and Arabic (`rtl`), auto-detects browser language, and validates 100% key parity in CI.
 - **📸 Multi-Language Screenshot OCR** *(opt-in)* — Configurable `ocrLang` via Windows WinRT (`Windows.Media.Ocr`) or `tesseract` with BCP-47 mapping and CJK + Japanese kana spacing cleanup.
 - **🌐 Browser Web Clipper Extension (`extension/`, MV3)** — One-click save full articles (clean Markdown), highlighted selections, or bookmarks directly into `~/.lumen/clips/` via `POST /api/clip` (`Alt+Shift+L` or right-click menu, strictly loopback-only).
@@ -38,7 +38,7 @@
 - **📅 Daily Notes, Light/Dark Theme & Drag-Drop Import** — Open or create `daily-YYYY-MM-DD.md` (`Today` button, `D` shortcut, `lumen daily`, MCP `get_or_create_daily_note`), switch smoothly between cosmic dark & daylight light themes, drag-and-drop `.md`/`.txt` notes or `.json` backups, and browse rich safe Markdown (`[[wikilinks]]`, checkboxes, blockquotes, ordered lists).
 - **🧩 Lightweight Plugin SDK** — Drop `.mjs`/`.js` extractor or sync plugins into `~/.lumen/plugins/` (includes Obsidian `.canvas`, browser bookmarks HTML, RSS 2.0/Atom feeds, and Readwise/Kindle CSV highlights examples).
 - **🖥️ Zero-Dependency Core + Optional Electron Shell** — Runs as a fast local CLI/Web app with zero required runtime deps, plus an isolated optional [`desktop/`](desktop/README.md) wrapper (system tray + `Ctrl/Cmd+Shift+Space`).
-- **🔒 100% Local & Private** — Loopback-only HTTP server (`127.0.0.1`), `Host`/`Origin` validation, safe DOM rendering, and zero telemetry.
+- **🔒 100% Local & Private** — Loopback-only HTTP server (`127.0.0.1`), `Host`/`Origin` validation, strict HTML CSP, `ETag`/gzip static serving, `lumen optimize` SQLite maintenance, safe DOM rendering, and zero telemetry.
 
 ---
 

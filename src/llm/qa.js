@@ -22,7 +22,23 @@ export function extractCitationIndices(text, maxIndex) {
   return [...found].sort((a, b) => a - b);
 }
 
-export function buildRagMessages({ query, sources, mode = 'ask' }) {
+export function sanitizeHistory(history) {
+  if (!Array.isArray(history)) return [];
+  const clean = [];
+  for (const entry of history) {
+    if (!entry || typeof entry !== 'object') continue;
+    const role = entry.role === 'user' || entry.role === 'assistant' ? entry.role : null;
+    const content = typeof entry.content === 'string' ? entry.content.trim() : '';
+    if (!role || !content) continue;
+    clean.push({
+      role,
+      content: content.length > 1200 ? content.slice(0, 1200) : content,
+    });
+  }
+  return clean.slice(-6);
+}
+
+export function buildRagMessages({ query, sources, mode = 'ask', history = [] }) {
   const blocks = [];
   let totalChars = 0;
 
@@ -60,6 +76,7 @@ export function buildRagMessages({ query, sources, mode = 'ask' }) {
 
   return [
     { role: 'system', content: systemPrompt },
+    ...sanitizeHistory(history),
     { role: 'user', content: userContent },
   ];
 }
@@ -69,6 +86,7 @@ export async function* askMemoryStream({
   embedder,
   query,
   mode = 'ask',
+  history = [],
   provider = 'ollama',
   model = null,
   baseUrl = null,
@@ -85,6 +103,16 @@ export async function* askMemoryStream({
   const effProvider = normalizeLlmProvider(provider);
   const effBaseUrl = baseUrl || (effProvider === 'openai' ? DEFAULT_OPENAI_URL : DEFAULT_OLLAMA_URL);
   const effApiKey = apiKey !== null && apiKey !== undefined ? apiKey : (process.env.LUMEN_LLM_API_KEY || null);
+  const cleanHistory = sanitizeHistory(history);
+  let searchQuery = query;
+  if (cleanHistory.length > 0 && String(query || '').length < 40) {
+    for (let i = cleanHistory.length - 1; i >= 0; i--) {
+      if (cleanHistory[i].role === 'user') {
+        searchQuery = `${cleanHistory[i].content.slice(0, 120)} ${query}`;
+        break;
+      }
+    }
+  }
   const t0 = performance.now();
   const limit = Number.isInteger(maxSources) && maxSources >= 1 && maxSources <= 10
     ? maxSources
@@ -93,7 +121,7 @@ export async function* askMemoryStream({
   const searchRes = await hybridSearch({
     store,
     embedder,
-    query,
+    query: searchQuery,
     limit,
     includeText: true,
     source,
@@ -141,7 +169,7 @@ export async function* askMemoryStream({
     chosenModel = status.defaultModel;
   }
 
-  const messages = buildRagMessages({ query, sources: fullSources, mode });
+  const messages = buildRagMessages({ query, sources: fullSources, mode, history: cleanHistory });
   let fullAnswer = '';
 
   for await (const chunk of streamLlmChat({

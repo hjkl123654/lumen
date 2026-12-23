@@ -289,6 +289,66 @@ export class Store {
     return { docs, chunks, embedded, tags, pinned, links };
   }
 
+  optimize() {
+    this.db.exec("INSERT INTO chunks_fts(chunks_fts) VALUES('optimize');");
+    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
+    this.db.exec('PRAGMA optimize;');
+    this.db.exec('VACUUM;');
+
+    const docs = this.db.prepare('SELECT id, path, title, ext FROM documents').all();
+    const validTargets = new Set();
+    const keysByDoc = new Map();
+    for (const d of docs) {
+      const keys = [];
+      const titleKey = String(d.title || '').trim().toLowerCase();
+      if (titleKey) {
+        validTargets.add(titleKey);
+        keys.push(titleKey);
+      }
+      const stemKey = path.basename(d.path, path.extname(d.path)).trim().toLowerCase();
+      if (stemKey) {
+        validTargets.add(stemKey);
+        keys.push(stemKey);
+      }
+      keysByDoc.set(d.id, keys);
+    }
+
+    const linkRows = this.db.prepare('SELECT doc_id AS docId, target FROM document_links').all();
+    const outgoingDocs = new Set();
+    const incomingTargets = new Set();
+    const brokenSet = new Set();
+    for (const row of linkRows) {
+      outgoingDocs.add(row.docId);
+      const t = String(row.target || '').trim().toLowerCase();
+      if (!t) continue;
+      if (validTargets.has(t)) {
+        incomingTargets.add(t);
+      } else {
+        brokenSet.add(t);
+      }
+    }
+
+    const taggedDocs = new Set(
+      this.db.prepare('SELECT DISTINCT doc_id AS docId FROM document_tags').all().map((r) => r.docId)
+    );
+
+    let orphanCount = 0;
+    for (const d of docs) {
+      if (taggedDocs.has(d.id) || outgoingDocs.has(d.id)) continue;
+      const keys = keysByDoc.get(d.id) || [];
+      if (keys.some((k) => incomingTargets.has(k))) continue;
+      orphanCount++;
+    }
+
+    const brokenSorted = [...brokenSet].sort();
+    return {
+      stats: this.stats(),
+      orphanCount,
+      brokenLinkCount: brokenSorted.length,
+      brokenLinks: brokenSorted.slice(0, 20),
+    };
+  }
+
   getOutgoingLinks(docId) {
     const rows = this.db
       .prepare('SELECT target FROM document_links WHERE doc_id = ? ORDER BY target ASC')
@@ -462,8 +522,10 @@ export class Store {
     return false;
   }
 
-  keywordSearch(query, limit = 50) {
-    const terms = String(query || '').trim().split(/\s+/).filter(Boolean);
+  keywordSearch(query, limit = 50, { terms: explicitTerms = null } = {}) {
+    const terms = Array.isArray(explicitTerms) && explicitTerms.length > 0
+      ? explicitTerms.filter(Boolean)
+      : String(query || '').trim().split(/\s+/).filter(Boolean);
     if (terms.length === 0) return [];
 
     const ftsTerms = [];

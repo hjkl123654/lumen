@@ -46,6 +46,12 @@
   const aiAnswer = document.getElementById('aiAnswer');
   const aiError = document.getElementById('aiError');
   const aiSources = document.getElementById('aiSources');
+  const aiFollowupForm = document.getElementById('aiFollowupForm');
+  const aiFollowupInput = document.getElementById('aiFollowupInput');
+  const aiFollowupBtn = document.getElementById('aiFollowupBtn');
+  const recentSearchesSection = document.getElementById('recentSearchesSection');
+  const recentSearchesList = document.getElementById('recentSearchesList');
+  const clearRecentSearchesBtn = document.getElementById('clearRecentSearchesBtn');
   const sourceFilters = document.getElementById('sourceFilters');
   const previewModal = document.getElementById('previewModal');
   const previewModalPanel = previewModal.querySelector('.modal-panel');
@@ -215,6 +221,10 @@
     shortcutDaily: 'Open Today\'s Daily Note',
     backlinks: 'Backlinks',
     livePreview: 'Live Preview',
+    aiFollowupPlaceholder: 'Ask a follow-up question…',
+    send: 'Send',
+    recentSearches: 'Recent Searches',
+    clear: 'Clear',
   };
 
   let localeManifest = [{ code: 'en', name: 'English', nativeName: 'English', dir: 'ltr' }];
@@ -347,6 +357,52 @@
   let lastAiAnswerText = '';
   let lastAiSources = [];
   let lastAiCited = [];
+  let aiHistory = [];
+  const RECENT_SEARCHES_KEY = 'lumen_recent_searches';
+
+  function loadRecentSearches() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(RECENT_SEARCHES_KEY) || '[]');
+      return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string' && x.trim()).slice(0, 6) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function renderRecentSearches() {
+    const items = loadRecentSearches();
+    recentSearchesList.replaceChildren();
+    if (items.length === 0) {
+      recentSearchesSection.classList.add('hidden');
+      return;
+    }
+    recentSearchesSection.classList.remove('hidden');
+    for (const q of items) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.textContent = q;
+      chip.addEventListener('click', () => {
+        searchInput.value = q;
+        runSearch();
+        searchInput.focus();
+      });
+      recentSearchesList.appendChild(chip);
+    }
+  }
+
+  function recordRecentSearch(rawQuery) {
+    const q = String(rawQuery || '').trim();
+    if (!q || q.length > 120) return;
+    const prev = loadRecentSearches().filter((x) => x.toLowerCase() !== q.toLowerCase());
+    const next = [q, ...prev].slice(0, 6);
+    try {
+      localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage quota errors
+    }
+    renderRecentSearches();
+  }
 
   // ---------------- Startup Splash ----------------
   function runSplash() {
@@ -607,6 +663,7 @@
     resultsList.replaceChildren();
     if (!searchInput.value.trim()) {
       emptyState.classList.remove('hidden');
+      renderRecentSearches();
       loadRecentMemories();
       return;
     }
@@ -742,6 +799,7 @@
 
   async function openResult(item) {
     if (!item) return;
+    if (searchInput.value.trim()) recordRecentSearch(searchInput.value.trim());
     await apiJson('/api/open', {
       method: 'POST',
       body: JSON.stringify({ docId: item.docId }),
@@ -1680,13 +1738,16 @@
   function setAiStreaming(active) {
     askAiBtn.disabled = active;
     summarizeBtn.disabled = active;
+    if (aiFollowupBtn) aiFollowupBtn.disabled = active;
     stopAiBtn.classList.toggle('hidden', !active);
   }
 
-  async function runAskAi(mode = 'ask') {
-    const query = searchInput.value.trim();
+  async function runAskAi(mode = 'ask', { followupQuery = null } = {}) {
+    const isFollowup = Boolean(followupQuery && followupQuery.trim());
+    const query = isFollowup ? followupQuery.trim() : searchInput.value.trim();
     if (!query) {
-      searchInput.focus();
+      if (isFollowup) aiFollowupInput.focus();
+      else searchInput.focus();
       return;
     }
 
@@ -1695,8 +1756,12 @@
       aiAbort = null;
     }
 
-    // Ensure regular search results below stay in sync
-    runSearch().catch(() => {});
+    if (!isFollowup) {
+      aiHistory = [];
+      recordRecentSearch(query);
+      // Ensure regular search results below stay in sync
+      runSearch().catch(() => {});
+    }
 
     lastAiQuery = query;
     lastAiAnswerText = '';
@@ -1705,6 +1770,7 @@
     aiCard.classList.remove('hidden');
     aiError.classList.add('hidden');
     aiError.textContent = '';
+    aiFollowupForm.classList.add('hidden');
     aiAnswer.replaceChildren();
     aiSources.replaceChildren();
     aiSources.classList.add('hidden');
@@ -1723,6 +1789,7 @@
         body: JSON.stringify({
           query,
           mode,
+          history: aiHistory,
           model: selectedModel,
           source: activeSource || null,
           since: activeSince || null,
@@ -1781,6 +1848,12 @@
             renderAiAnswer(lastAiAnswerText, lastAiSources);
             renderAiSources(lastAiSources, lastAiCited);
             aiStatus.textContent = t('aiDone', { ms: payload.tookMs || 0 });
+            if (lastAiAnswerText.trim()) {
+              aiHistory.push({ role: 'user', content: query });
+              aiHistory.push({ role: 'assistant', content: lastAiAnswerText.trim() });
+              if (aiHistory.length > 6) aiHistory = aiHistory.slice(-6);
+              aiFollowupForm.classList.remove('hidden');
+            }
           } else if (evType === 'error') {
             throw new Error(payload.error || 'Local AI error');
           }
@@ -2051,7 +2124,25 @@
   });
   aiCloseBtn.addEventListener('click', () => {
     if (aiAbort) aiAbort.abort();
+    aiHistory = [];
+    aiFollowupForm.classList.add('hidden');
+    aiFollowupInput.value = '';
     aiCard.classList.add('hidden');
+  });
+  aiFollowupForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = aiFollowupInput.value.trim();
+    if (!q) return;
+    aiFollowupInput.value = '';
+    runAskAi('ask', { followupQuery: q });
+  });
+  clearRecentSearchesBtn.addEventListener('click', () => {
+    try {
+      localStorage.removeItem(RECENT_SEARCHES_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    renderRecentSearches();
   });
   aiCopyBtn.addEventListener('click', async () => {
     if (!lastAiAnswerText) return;
@@ -2483,6 +2574,7 @@
     runSplash();
     refreshStatus();
     refreshLlmStatus();
+    renderRecentSearches();
     loadTagCloud();
     loadRecentMemories();
   });

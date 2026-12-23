@@ -1949,6 +1949,42 @@ html[data-theme="light"] .ai-answer code {
   color: #0F172A;
 }
 
+.ai-followup-form {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-followup-form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 11px;
+  font-size: 12.5px;
+}
+
+.recent-searches-section {
+  width: 100%;
+  max-width: 720px;
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.recent-searches-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.recent-searches-head .recent-heading {
+  margin: 0;
+}
+
 @media (max-width: 760px) {
   .preview-edit-split {
     grid-template-columns: 1fr;

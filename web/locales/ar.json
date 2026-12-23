@@ -113,5 +113,9 @@
   "shortcutGraph": "فتح خريطة المعرفة",
   "shortcutDaily": "فتح ملاحظة اليوم",
   "backlinks": "روابط خلفية",
-  "livePreview": "معاينة مباشرة"
+  "livePreview": "معاينة مباشرة",
+  "aiFollowupPlaceholder": "اطرح سؤال متابعة…",
+  "send": "إرسال",
+  "recentSearches": "عمليات البحث الأخيرة",
+  "clear": "مسح"
 }

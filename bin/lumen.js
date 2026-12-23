@@ -51,6 +51,7 @@ Usage:
   lumen pin <docId> [--json]             Pin an important memory to the top
   lumen unpin <docId> [--json]           Unpin a memory document
   lumen doctor [--json]                  Run environment, index, OCR, Ollama, and extension diagnostics
+  lumen optimize [--json]                Optimize SQLite FTS5/WAL, reclaim space, and audit orphan/broken links
   lumen daily [--date YYYY-MM-DD] [--json]
                                          Open or create today's Daily Note
   lumen tags [--limit N] [--json]        List extracted tags across indexed memories
@@ -475,6 +476,33 @@ async function cmdDoctor(flags) {
     console.log(`\nOverall: ${res.ok ? 'healthy' : 'issues detected'}`);
   }
   if (!res.ok) process.exitCode = 1;
+}
+
+async function cmdOptimize(flags) {
+  const { dbPath } = ensureHome();
+  const beforeBytes = fs.existsSync(dbPath) ? fs.statSync(dbPath).size : 0;
+  const store = new Store(dbPath);
+  let result;
+  try {
+    result = store.optimize();
+  } finally {
+    store.close();
+  }
+  const afterBytes = fs.existsSync(dbPath) ? fs.statSync(dbPath).size : 0;
+  const savedBytes = Math.max(0, beforeBytes - afterBytes);
+  const payload = { dbPath, beforeBytes, afterBytes, savedBytes, ...result };
+
+  if (flags.json) {
+    console.log(JSON.stringify(payload, null, 2));
+    return;
+  }
+
+  const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
+  console.log(`Optimized Lumen database: ${dbPath}`);
+  console.log(`  Size:          ${kb(beforeBytes)} -> ${kb(afterBytes)} (saved ${kb(savedBytes)})`);
+  console.log(`  Stats:         ${result.stats.docs} docs, ${result.stats.chunks} chunks, ${result.stats.tags} tags, ${result.stats.links} links`);
+  console.log(`  Orphan notes:  ${result.orphanCount}`);
+  console.log(`  Broken links:  ${result.brokenLinkCount}${result.brokenLinks.length > 0 ? ` (${result.brokenLinks.slice(0, 5).map((l) => `[[${l}]]`).join(', ')})` : ''}`);
 }
 
 async function cmdTags(flags) {
@@ -1181,6 +1209,8 @@ async function main() {
     await cmdPin(rest[0], false, flags);
   } else if (cmd === 'doctor') {
     await cmdDoctor(flags);
+  } else if (cmd === 'optimize') {
+    await cmdOptimize(flags);
   } else if (cmd === 'daily') {
     await cmdDaily(flags);
   } else if (cmd === 'tags') {

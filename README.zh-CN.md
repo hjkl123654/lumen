@@ -25,7 +25,7 @@
 - **🤖 通用本地 AI 问答与总结（Ollama + OpenAI 兼容）**：支持 **Ollama**（`127.0.0.1:11434`）以及 **LM Studio / llama.cpp / vLLM / Jan**（`127.0.0.1:1234`），流式生成带 `[1]`、`[2]` 可点击引用与安全 `**加粗**` / `` `代码` `` 排版的回答或总结（默认仅允许本地回环地址）。
 - **📸 截图 OCR（可选，默认关闭）**：Windows 直接调用系统内置 `Windows.Media.Ocr`（自动清理中文多余字间空格），macOS / Linux 自动调用 `tesseract`，结果自带缩略图预览。
 - **📋 剪贴板记忆（可选，默认关闭）**：按天写入本地 Markdown 文件，尊重密码管理器排除标记，自动过滤私钥、JWT、API Token 与高复杂度密码。
-- **🔎 搜索语法、最近记忆与安全 Markdown 预览**：支持行内 `source:` / `ext:` / `since:`（`24h`/`7d`/`30d`）筛选、多词 `AND` 优先排序、文件名匹配、语义长尾降噪、首页最近记忆卡片流、纯 DOM 安全 Markdown 渲染预览（渲染/原文切换 + 复制）以及内置笔记/剪贴板二次确认删除。
+- **🔎 高级搜索语法、最近搜索与安全预览**：支持 `"精确短语"`、`-排除词` 以及 `source:` / `ext:` / `tag:` / `since:` / `is:pinned` 行内筛选，采用有界 Top-K 向量扫描与 64 条查询向量 LRU 缓存，提供首页最近搜索记录、最近记忆流、纯 DOM 安全 Markdown 预览及内置笔记删除。
 - **🌐 10 语种界面语言库（`web/locales/`，含 RTL）**：内置 `en`、`zh-CN`、`zh-TW`、`ja`、`ko`、`es`、`fr`、`de`、`ru`、`ar`（阿拉伯语从右向左排版）独立 JSON 语种包，自动匹配浏览器语言并在 CI 中校验 100% 键完整度。
 - **📸 多语种 OCR 配置**：支持通过 Web UI 或 CLI `--lang` 参数指定截图识别语种（Windows WinRT OCR / Tesseract 自动映射，兼容日文假名字间空格清理）。
 - **🌐 浏览器网页剪藏扩展（`extension/`，Manifest V3）**：支持 Chrome / Edge / Brave / Arc，一键将网页正文（自动转纯净 Markdown）、划词选区或书签保存到本地 `~/.lumen/clips/`（支持 `Alt+Shift+L` 快捷键与右键菜单，严格仅限本机回环地址）。
@@ -39,7 +39,7 @@
 - **⭐ 记忆置顶、筛选感知 AI 问答与 `lumen doctor`**：置顶关键记忆（`POST /api/pin`、`is:pinned`、MCP `pin_memory`），支持将 AI 回答一键存为本地笔记，问答自动遵循当前筛选条件，引用胶囊直连应用内预览，并附带 `lumen doctor` 一键体检。
 - **🧩 轻量插件 SDK**：把 `.mjs`/`.js` 插件放进 `~/.lumen/plugins/` 即可扩展格式解析或数据源同步（内置 Obsidian `.canvas`、浏览器书签 HTML、RSS/Atom 订阅源与 Readwise/Kindle CSV 高亮 4 个示例）。
 - **🖥️ 零必选依赖核心 + 可选 Electron 桌面壳**：核心 CLI/Web 服务零必选依赖；[`desktop/`](desktop/README.md) 提供独立可选的桌面端包装（系统托盘 + `Ctrl/Cmd+Shift+Space` 全局呼出）。
-- **🔒 100% 本地与隐私保护**：仅监听 `127.0.0.1`，严格校验 `Host`/`Origin`，前端全程安全 DOM 渲染，零遥测零上传。
+- **🔒 100% 本地与隐私保护**：仅监听 `127.0.0.1`，严格校验 `Host`/`Origin`，提供 HTML CSP 安全头、`ETag` / gzip 静态资源加速、`lumen optimize` 数据库压缩与死链审计，前端全程安全 DOM 渲染，零遥测零上传。
 
 ---
 

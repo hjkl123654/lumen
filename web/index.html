@@ -252,6 +252,10 @@
           <div class="ai-answer" id="aiAnswer"></div>
           <p class="ai-error hidden" id="aiError" role="alert"></p>
           <div class="ai-sources hidden" id="aiSources"></div>
+          <form class="ai-followup-form hidden" id="aiFollowupForm">
+            <input type="text" id="aiFollowupInput" placeholder="Ask a follow-up question…" data-i18n-placeholder="aiFollowupPlaceholder" autocomplete="off">
+            <button type="submit" class="btn-secondary btn-compact" id="aiFollowupBtn" data-i18n="send">Send</button>
+          </form>
         </article>
         <div class="empty-state" id="emptyState">
           <img src="/brand/mark.svg" alt="" class="empty-mark">
@@ -263,6 +267,13 @@
             <button type="button" class="chip" data-query="向量数据库">向量数据库</button>
             <button type="button" class="chip" data-query="ext:md 咖啡">ext:md 咖啡</button>
           </div>
+          <section class="recent-searches-section hidden" id="recentSearchesSection">
+            <div class="recent-searches-head">
+              <h4 class="recent-heading" data-i18n="recentSearches">Recent Searches</h4>
+              <button type="button" class="btn-ghost" id="clearRecentSearchesBtn" data-i18n="clear">Clear</button>
+            </div>
+            <div class="sample-chips" id="recentSearchesList"></div>
+          </section>
           <section class="tag-cloud-section hidden" id="tagCloudSection">
             <h4 class="recent-heading" data-i18n="tagsHeading">Tags</h4>
             <div class="tag-cloud-list" id="tagCloudList"></div>

@@ -113,5 +113,9 @@
   "shortcutGraph": "打开知识图谱",
   "shortcutDaily": "打开今日笔记",
   "backlinks": "反向链接",
-  "livePreview": "实时预览"
+  "livePreview": "实时预览",
+  "aiFollowupPlaceholder": "继续追问…",
+  "send": "发送",
+  "recentSearches": "最近搜索",
+  "clear": "清空"
 }

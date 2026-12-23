@@ -113,5 +113,9 @@
   "shortcutGraph": "지식 그래프 열기",
   "shortcutDaily": "오늘의 노트 열기",
   "backlinks": "역링크",
-  "livePreview": "실시간 미리보기"
+  "livePreview": "실시간 미리보기",
+  "aiFollowupPlaceholder": "추가 질문을 입력하세요…",
+  "send": "전송",
+  "recentSearches": "최근 검색",
+  "clear": "지우기"
 }

@@ -113,5 +113,9 @@
   "shortcutGraph": "Wissensgraph öffnen",
   "shortcutDaily": "Tagesnotiz öffnen",
   "backlinks": "Rückverweise",
-  "livePreview": "Live-Vorschau"
+  "livePreview": "Live-Vorschau",
+  "aiFollowupPlaceholder": "Anschlussfrage stellen…",
+  "send": "Senden",
+  "recentSearches": "Letzte Suchen",
+  "clear": "Leeren"
 }

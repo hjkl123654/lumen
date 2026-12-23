@@ -123,6 +123,24 @@ test('parseSearchQuery, filename match, AND ranking, ext/since filters, and rece
     assert.equal(recentMode.mode, 'recent');
     assert.equal(recentMode.results.length, 1);
     assert.equal(recentMode.results[0].path, path.resolve(fileB));
+
+    // Quoted exact phrase & exclusion syntax
+    const phraseParsed = parseSearchQuery('"vector ranking" -historical -"old note"');
+    assert.deepEqual(phraseParsed.phrases, ['vector ranking']);
+    assert.deepEqual(phraseParsed.exclude, ['historical', 'old note']);
+
+    const phraseHit = await hybridSearch({ store, embedder: null, query: '"vector ranking"' });
+    assert.equal(phraseHit.results.length, 1);
+    assert.equal(phraseHit.results[0].path, path.resolve(fileA));
+
+    const excludedHit = await hybridSearch({ store, embedder: null, query: 'vector -archive -only' });
+    assert.equal(excludedHit.results.length, 1);
+    assert.equal(excludedHit.results[0].path, path.resolve(fileA));
+
+    const recentExcluded = await hybridSearch({ store, embedder: null, query: 'ext:md -archive' });
+    assert.equal(recentExcluded.mode, 'recent');
+    assert.equal(recentExcluded.results.length, 1);
+    assert.equal(recentExcluded.results[0].path, path.resolve(fileA));
   } finally {
     store.close();
     removeTempDir(dir);

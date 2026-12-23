@@ -108,3 +108,27 @@ test('Store backfills document_links on legacy databases without links_backfille
     removeTempDir(dir);
   }
 });
+
+test('store.optimize runs FTS5/WAL/VACUUM maintenance and reports orphans and broken wikilinks', () => {
+  const dir = createTempDir('optimize');
+  const store = new Store(path.join(dir, 'lumen.db'));
+  try {
+    store.upsertDocument(
+      { path: path.join(dir, 'hub.md'), title: 'Hub Note', ext: '.md', size: 40, mtime: 1000 },
+      ['Links to [[Missing Target]].']
+    );
+    store.upsertDocument(
+      { path: path.join(dir, 'orphan.md'), title: 'Orphan Note', ext: '.md', size: 40, mtime: 2000 },
+      ['Completely isolated plain note without tags or links.']
+    );
+
+    const opt = store.optimize();
+    assert.equal(opt.stats.docs, 2);
+    assert.equal(opt.orphanCount, 1);
+    assert.equal(opt.brokenLinkCount, 1);
+    assert.deepEqual(opt.brokenLinks, ['missing target']);
+  } finally {
+    store.close();
+    removeTempDir(dir);
+  }
+});

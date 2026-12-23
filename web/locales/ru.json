@@ -113,5 +113,9 @@
   "shortcutGraph": "Открыть граф знаний",
   "shortcutDaily": "Открыть заметку дня",
   "backlinks": "Обратные ссылки",
-  "livePreview": "Предпросмотр"
+  "livePreview": "Предпросмотр",
+  "aiFollowupPlaceholder": "Задать уточняющий вопрос…",
+  "send": "Отправить",
+  "recentSearches": "Недавние поиски",
+  "clear": "Очистить"
 }

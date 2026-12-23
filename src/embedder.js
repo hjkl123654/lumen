@@ -33,9 +33,22 @@ export async function createEmbedder({ model, cacheDir, hfEndpoint = null, allow
   }
 
   const isE5 = model.toLowerCase().includes('e5');
+  const queryCache = new Map();
+  const QUERY_CACHE_MAX = 64;
 
   async function embed(texts, kind = 'passage') {
     if (!Array.isArray(texts) || texts.length === 0) return [];
+    const isSingleQuery = kind === 'query' && texts.length === 1;
+    if (isSingleQuery) {
+      const key = String(texts[0]);
+      if (queryCache.has(key)) {
+        const cached = queryCache.get(key);
+        queryCache.delete(key);
+        queryCache.set(key, cached);
+        return [cached];
+      }
+    }
+
     const prefix = isE5 ? (kind === 'query' ? 'query: ' : 'passage: ') : '';
     const out = [];
 
@@ -46,6 +59,15 @@ export async function createEmbedder({ model, cacheDir, hfEndpoint = null, allow
       for (const vec of lists) {
         out.push(new Float32Array(vec));
       }
+    }
+
+    if (isSingleQuery && out[0]) {
+      const key = String(texts[0]);
+      if (queryCache.size >= QUERY_CACHE_MAX) {
+        const oldestKey = queryCache.keys().next().value;
+        queryCache.delete(oldestKey);
+      }
+      queryCache.set(key, out[0]);
     }
     return out;
   }

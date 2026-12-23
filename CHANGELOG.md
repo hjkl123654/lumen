@@ -2,6 +2,20 @@
 
 All notable changes to **Lumen** are documented in this file.
 
+## [1.1.0] - 2026-12-23
+
+### Added
+- **Advanced Search Syntax (`"exact phrase"`, `-exclude`, `-"excluded phrase"`)**: Quote-aware tokenizer in `src/search.js` and intact multi-word phrase handling in `Store.keywordSearch`, enforcing exact phrase and exclusion filters across both hybrid and filter-only recent modes.
+- **Multi-Turn Local AI Follow-Up (`src/llm/qa.js`, `POST /api/ask`, Web UI)**: Compact follow-up input inside the AI Answer card carrying sanitized conversation history (last 6 turns) with context-aware short follow-up retrieval.
+- **SQLite Vault Optimizer (`lumen optimize`, `Store.optimize()`)**: Runs FTS5 `'optimize'`, `WAL` checkpoint truncate, `PRAGMA optimize`, and `VACUUM`, reporting reclaimed bytes, orphan note count, and broken `[[wikilink]]` targets.
+- **HTTP Security Headers, ETag Caching & Gzip Compression (`src/server.js`)**: Adds `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: no-referrer`, strict HTML `Content-Security-Policy`, `ETag` + `304 Not Modified`, and on-the-fly gzip compression for static assets.
+- **Recent Searches History & Locale Expansion**: Local-only recent search chips persisted in `localStorage` with one-click Clear, plus 4 new keys across all 10 UI locales (**119 keys each**, 100% parity).
+- **Additional Source Extensions**: Added `.mdx`, `.xml`, `.graphql`, `.prisma`, and `.astro` to `TEXT_EXTS`.
+
+### Improved / Fixed
+- **Low-GC Top-K Vector Scan & Query Embedding LRU Cache**: Bounded top-K insertion scan in `src/search.js` avoids full-corpus sorting allocations, and a 64-entry LRU cache in `src/embedder.js` makes repeated semantic queries instant.
+- **YAML Frontmatter Title Extraction**: `src/extract.js` now prefers explicit frontmatter `title:` and skips frontmatter `# comments` when scanning for body H1 headings.
+
 ## [1.0.0] - 2026-12-23
 
 ### Added

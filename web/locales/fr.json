@@ -113,5 +113,9 @@
   "shortcutGraph": "Ouvrir le graphe",
   "shortcutDaily": "Ouvrir la note du jour",
   "backlinks": "Liens entrants",
-  "livePreview": "Aperçu en direct"
+  "livePreview": "Aperçu en direct",
+  "aiFollowupPlaceholder": "Poser une question de suivi…",
+  "send": "Envoyer",
+  "recentSearches": "Recherches récentes",
+  "clear": "Effacer"
 }

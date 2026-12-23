@@ -4,7 +4,7 @@ import {
   normalizeLocalServerUrl,
 } from './lib/clipper.js';
 
-const CLIPPER_VERSION = '1.0.0';
+const CLIPPER_VERSION = '1.1.0';
 
 async function getServerUrl() {
   const stored = await chrome.storage.local.get({ serverUrl: DEFAULT_SERVER_URL });

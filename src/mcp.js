@@ -210,7 +210,7 @@ export function createMcpHandler({
   pluginsDataDir = null,
   config = {},
   pluginState = null,
-  version = '1.0.0',
+  version = '1.1.0',
 }) {
   const resolveSource = makeSourceResolver({ notesDir, clipsDir, clipboardDir, pluginsDataDir });
 

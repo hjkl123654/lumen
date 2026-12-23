@@ -31,6 +31,21 @@ test('extractFile handles HTML, Markdown, binary files, and unsupported extensio
     const imgPath = path.join(dir, 'photo.png');
     await fs.writeFile(imgPath, 'not really a png', 'utf8');
     assert.equal(await extractFile(imgPath), null);
+
+    const fmPath = path.join(dir, 'frontmatter.md');
+    await fs.writeFile(
+      fmPath,
+      '---\ntitle: "Custom Frontmatter Title"\n# yaml comment should be ignored\n---\n\n# Body Heading\n\nContent here.\n',
+      'utf8'
+    );
+    const fm = await extractFile(fmPath);
+    assert.equal(fm.title, 'Custom Frontmatter Title');
+
+    const mdxPath = path.join(dir, 'guide.mdx');
+    await fs.writeFile(mdxPath, '# MDX Guide\n\nComponent docs.\n', 'utf8');
+    const mdx = await extractFile(mdxPath);
+    assert.equal(mdx.title, 'guide.mdx');
+    assert.ok(mdx.text.includes('MDX Guide'));
   } finally {
     removeTempDir(dir);
   }

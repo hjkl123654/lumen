@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { isImage } from './capture/ocr.js';
 import { saveWebClip } from './clip.js';
 import { getOrCreateDailyNote } from './daily.js';
@@ -39,6 +40,9 @@ const MIME_TYPES = {
   '.tif': 'image/tiff',
   '.tiff': 'image/tiff',
 };
+
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.css', '.svg', '.json']);
+const HTML_CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -157,7 +161,7 @@ function formatNoteFilename(now = new Date()) {
   return `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.md`;
 }
 
-async function serveStatic(res, baseDir, relPath) {
+async function serveStatic(req, res, baseDir, relPath) {
   const safeBase = path.resolve(baseDir);
   const target = path.resolve(safeBase, relPath.replace(/^\/+/, ''));
   if (target !== safeBase && !target.startsWith(safeBase + path.sep)) {
@@ -172,13 +176,35 @@ async function serveStatic(res, baseDir, relPath) {
       res.end('Not Found');
       return;
     }
+    const etag = `W/"${stat.size}-${Math.trunc(stat.mtimeMs)}"`;
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag, 'Cache-Control': 'no-cache' });
+      res.end();
+      return;
+    }
     const ext = path.extname(target).toLowerCase();
     const content = await fs.readFile(target);
-    res.writeHead(200, {
+    const headers = {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Content-Length': content.length,
-    });
-    res.end(content);
+      ETag: etag,
+      'Cache-Control': 'no-cache',
+    };
+    if (ext === '.html') {
+      headers['Content-Security-Policy'] = HTML_CSP;
+    }
+    let payload = content;
+    if (
+      COMPRESSIBLE_EXTS.has(ext) &&
+      content.length >= 1024 &&
+      /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''))
+    ) {
+      payload = zlib.gzipSync(content, { level: 6 });
+      headers['Content-Encoding'] = 'gzip';
+      headers.Vary = 'Accept-Encoding';
+    }
+    headers['Content-Length'] = payload.length;
+    res.writeHead(200, headers);
+    res.end(payload);
   } catch {
     res.writeHead(404);
     res.end('Not Found');
@@ -254,6 +280,10 @@ export function createServer({
 
   const server = http.createServer(async (req, res) => {
     try {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+
       const addr = server.address();
       const serverPort = typeof addr === 'object' && addr ? addr.port : null;
 
@@ -298,11 +328,11 @@ export function createServer({
       // Static routes
       if (req.method === 'GET') {
         if (pathname === '/') {
-          await serveStatic(res, webDir, 'index.html');
+          await serveStatic(req, res, webDir, 'index.html');
           return;
         }
         if (pathname === '/app.js' || pathname === '/style.css') {
-          await serveStatic(res, webDir, pathname.slice(1));
+          await serveStatic(req, res, webDir, pathname.slice(1));
           return;
         }
         if (pathname.startsWith('/brand/')) {
@@ -312,7 +342,7 @@ export function createServer({
             res.end('Not Found');
             return;
           }
-          await serveStatic(res, brandDir, sub);
+          await serveStatic(req, res, brandDir, sub);
           return;
         }
         if (pathname.startsWith('/locales/')) {
@@ -322,7 +352,7 @@ export function createServer({
             res.end('Not Found');
             return;
           }
-          await serveStatic(res, path.join(webDir, 'locales'), sub);
+          await serveStatic(req, res, path.join(webDir, 'locales'), sub);
           return;
         }
       }
@@ -494,6 +524,7 @@ export function createServer({
           embedder: embedderRef.current,
           query,
           mode,
+          history: Array.isArray(body.history) ? body.history : [],
           provider: llmCfg.provider,
           model,
           baseUrl: llmCfg.baseUrl,

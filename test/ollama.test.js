@@ -5,7 +5,7 @@ import test from 'node:test';
 import { isLoopbackUrl } from '../src/config.js';
 import { Indexer } from '../src/indexer.js';
 import { checkOllama } from '../src/llm/ollama.js';
-import { askMemory, askMemoryStream, extractCitationIndices } from '../src/llm/qa.js';
+import { askMemory, askMemoryStream, buildRagMessages, extractCitationIndices, sanitizeHistory } from '../src/llm/qa.js';
 import { Store } from '../src/store.js';
 import { createFakeEmbedder, createTempDir, removeTempDir, startMockOllama } from './helpers.js';
 
@@ -112,6 +112,33 @@ test('askMemoryStream and askMemory integrate RAG context, streaming tokens, cit
     });
     assert.equal(sumRes.model, 'qwen2.5:3b');
     assert.ok(mock.requests[1].messages[0].content.includes('Summarize'));
+
+    // Multi-turn follow-up passes prior conversation history cleanly
+    const followHistory = sanitizeHistory([
+      { role: 'user', content: '咖啡水温多少' },
+      { role: 'assistant', content: '建议 92°C [1]。' },
+      { role: 'system', content: 'should be stripped' },
+    ]);
+    assert.equal(followHistory.length, 2);
+    const msgsWithHistory = buildRagMessages({
+      query: '那粉水比呢',
+      sources: [{ index: 1, title: '手冲咖啡', path: 'coffee.md', source: 'note', text: '1:15.5' }],
+      history: followHistory,
+    });
+    assert.equal(msgsWithHistory.length, 4);
+    assert.equal(msgsWithHistory[1].role, 'user');
+    assert.equal(msgsWithHistory[2].role, 'assistant');
+
+    const followRes = await askMemory({
+      store,
+      embedder,
+      query: '粉水比',
+      history: followHistory,
+      baseUrl: mock.baseUrl,
+      maxSources: 2,
+    });
+    assert.equal(followRes.model, 'qwen2.5:3b');
+    assert.ok(mock.requests[2].messages.some((m) => m.role === 'assistant' && m.content.includes('92°C')));
 
     // No hits without semantic vectors should skip calling Ollama
     const emptyStore = new Store(path.join(dir, 'empty.db'));

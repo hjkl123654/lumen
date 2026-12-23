@@ -113,5 +113,9 @@
   "shortcutGraph": "知識グラフを開く",
   "shortcutDaily": "今日のノートを開く",
   "backlinks": "バックリンク",
-  "livePreview": "ライブプレビュー"
+  "livePreview": "ライブプレビュー",
+  "aiFollowupPlaceholder": "続けて質問する…",
+  "send": "送信",
+  "recentSearches": "最近の検索",
+  "clear": "クリア"
 }

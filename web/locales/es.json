@@ -113,5 +113,9 @@
   "shortcutGraph": "Abrir grafo de conocimiento",
   "shortcutDaily": "Abrir nota diaria",
   "backlinks": "Enlaces inversos",
-  "livePreview": "Vista previa en vivo"
+  "livePreview": "Vista previa en vivo",
+  "aiFollowupPlaceholder": "Haz una pregunta de seguimiento…",
+  "send": "Enviar",
+  "recentSearches": "Búsquedas recientes",
+  "clear": "Limpiar"
 }
